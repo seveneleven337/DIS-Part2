@@ -122,3 +122,192 @@ services:
     networks:
       - gateway_net
       - catalogue_db_net
+
+  campus-a-db-bootstrap:
+    image: postgres:17
+    container_name: library-campus-a-db-bootstrap
+    restart: "no"
+    entrypoint:
+      - /bin/bash
+      - /scripts/create-campus-a-api-role.sh
+    environment:
+      POSTGRES_HOST: campus-a-db
+      POSTGRES_USER: ${CAMPUS_A_DB_USER:?Set CAMPUS_A_DB_USER}
+      POSTGRES_PASSWORD: ${CAMPUS_A_DB_PASSWORD:?Set CAMPUS_A_DB_PASSWORD}
+      POSTGRES_DB: ${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
+      CAMPUS_API_DB_USER: ${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}
+      CAMPUS_API_DB_PASSWORD: ${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}
+    volumes:
+      - ./database/campus/primary/create-campus-a-api-role.sh:/scripts/create-campus-a-api-role.sh:ro
+    depends_on:
+      campus-a-db:
+        condition: service_healthy
+    networks:
+      - campus_a_net
+
+  campus-a-api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-a-api
+    restart: unless-stopped
+    init: true
+    command:
+      - uvicorn
+      - backend.campus.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      SERVICE_NAME: campus-a-api
+      CAMPUS_ID: A
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}:${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}@campus-a-db:5432/${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
+    expose:
+      - "8000"
+    depends_on:
+      campus-a-db-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - gateway_net
+      - campus_a_net
+
+  campus-b-db-bootstrap:
+    image: postgres:17
+    container_name: library-campus-b-db-bootstrap
+    restart: "no"
+    entrypoint:
+      - /bin/bash
+      - /scripts/create-campus-b-api-role.sh
+    environment:
+      POSTGRES_HOST: campus-b-db
+      POSTGRES_USER: ${CAMPUS_B_DB_USER:?Set CAMPUS_B_DB_USER}
+      POSTGRES_PASSWORD: ${CAMPUS_B_DB_PASSWORD:?Set CAMPUS_B_DB_PASSWORD}
+      POSTGRES_DB: ${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
+      CAMPUS_API_DB_USER: ${CAMPUS_B_API_DB_USER:?Set CAMPUS_B_API_DB_USER}
+      CAMPUS_API_DB_PASSWORD: ${CAMPUS_B_API_DB_PASSWORD:?Set CAMPUS_B_API_DB_PASSWORD}
+    volumes:
+      - ./database/campus/primary/create-campus-b-api-role.sh:/scripts/create-campus-b-api-role.sh:ro
+    depends_on:
+      campus-b-db:
+        condition: service_healthy
+    networks:
+      - campus_b_net
+
+  campus-b-api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-b-api
+    restart: unless-stopped
+    init: true
+    command:
+      - uvicorn
+      - backend.campus.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      SERVICE_NAME: campus-b-api
+      CAMPUS_ID: B
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_B_API_DB_USER:?Set CAMPUS_B_API_DB_USER}:${CAMPUS_B_API_DB_PASSWORD:?Set CAMPUS_B_API_DB_PASSWORD}@campus-b-db:5432/${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
+    expose:
+      - "8000"
+    depends_on:
+      campus-b-db-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - gateway_net
+      - campus_b_net
+
+  campus-c-db-bootstrap:
+    image: postgres:17
+    container_name: library-campus-c-db-bootstrap
+    restart: "no"
+    entrypoint:
+      - /bin/bash
+      - /scripts/create-campus-c-api-role.sh
+    environment:
+      POSTGRES_HOST: campus-c-db
+      POSTGRES_USER: ${CAMPUS_C_DB_USER:?Set CAMPUS_C_DB_USER}
+      POSTGRES_PASSWORD: ${CAMPUS_C_DB_PASSWORD:?Set CAMPUS_C_DB_PASSWORD}
+      POSTGRES_DB: ${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
+      CAMPUS_API_DB_USER: ${CAMPUS_C_API_DB_USER:?Set CAMPUS_C_API_DB_USER}
+      CAMPUS_API_DB_PASSWORD: ${CAMPUS_C_API_DB_PASSWORD:?Set CAMPUS_C_API_DB_PASSWORD}
+    volumes:
+      - ./database/campus/primary/create-campus-c-api-role.sh:/scripts/create-campus-c-api-role.sh:ro
+    depends_on:
+      campus-c-db:
+        condition: service_healthy
+    networks:
+      - campus_c_net
+
+  campus-c-api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-c-api
+    restart: unless-stopped
+    init: true
+    command:
+      - uvicorn
+      - backend.campus.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      SERVICE_NAME: campus-c-api
+      CAMPUS_ID: C
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_C_API_DB_USER:?Set CAMPUS_C_API_DB_USER}:${CAMPUS_C_API_DB_PASSWORD:?Set CAMPUS_C_API_DB_PASSWORD}@campus-c-db:5432/${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
+    expose:
+      - "8000"
+    depends_on:
+      campus-c-db-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - gateway_net
+      - campus_c_net

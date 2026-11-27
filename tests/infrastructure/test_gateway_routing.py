@@ -11,9 +11,9 @@ BACKEND_ROUTES = [
     ("/api/auth/health", 200),
     ("/api/admin/health", 401),
     ("/api/catalogue/health", 200),
-    ("/api/campuses/a/health", 502),
-    ("/api/campuses/b/health", 502),
-    ("/api/campuses/c/health", 502),
+    ("/api/campuses/a/info", 200),
+    ("/api/campuses/b/info", 200),
+    ("/api/campuses/c/info", 200),
 ]
 
 
