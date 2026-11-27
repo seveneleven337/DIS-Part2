@@ -27,8 +27,19 @@ services:
       POSTGRES_DB: ${USERS_DB_NAME:?Set USERS_DB_NAME}
       POSTGRES_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
       POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
+      REPLICATION_USER: ${USERS_REPLICATION_USER:?Set USERS_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${USERS_REPLICATION_PASSWORD:?Set USERS_REPLICATION_PASSWORD}
+      REPLICATION_SLOTS: users_standby_slot
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
     volumes:
       - users_primary_data:/var/lib/postgresql/data
+      - ./database/users/primary/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./database/users/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./database/scripts/create-replication-user.sh:/docker-entrypoint-initdb.d/10-create-replication-user.sh:ro
+      - ./database/scripts/create-replication-user.sh:/usr/local/bin/create-replication-user.sh:ro
     networks:
       - users_db_net
       - users_replication_net
@@ -40,8 +51,20 @@ services:
       POSTGRES_DB: ${USERS_DB_NAME:?Set USERS_DB_NAME}
       POSTGRES_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
       POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
+      PRIMARY_HOST: users-db-primary
+      REPLICATION_USER: ${USERS_REPLICATION_USER:?Set USERS_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${USERS_REPLICATION_PASSWORD:?Set USERS_REPLICATION_PASSWORD}
+      REPLICATION_SLOT: users_standby_slot
+      REPLICA_APPLICATION_NAME: users_standby
+    entrypoint:
+      - /bin/bash
+      - /usr/local/bin/replica-entrypoint.sh
     volumes:
       - users_standby_data:/var/lib/postgresql/data
+      - ./database/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    depends_on:
+      users-db-primary:
+        condition: service_healthy
     networks:
       - users_db_net
       - users_replication_net
@@ -57,8 +80,19 @@ services:
       POSTGRES_DB: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
       POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
       POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set CATALOGUE_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${CATALOGUE_REPLICATION_PASSWORD:?Set CATALOGUE_REPLICATION_PASSWORD}
+      REPLICATION_SLOTS: catalogue_replica_a_slot,catalogue_replica_b_slot,catalogue_replica_c_slot
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
     volumes:
       - catalogue_primary_data:/var/lib/postgresql/data
+      - ./database/catalogue/primary/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./database/catalogue/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./database/scripts/create-replication-user.sh:/docker-entrypoint-initdb.d/10-create-replication-user.sh:ro
+      - ./database/scripts/create-replication-user.sh:/usr/local/bin/create-replication-user.sh:ro
     networks:
       - catalogue_db_net
       - catalogue_replication_net
@@ -70,8 +104,20 @@ services:
       POSTGRES_DB: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
       POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
       POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+      PRIMARY_HOST: catalogue-db-primary
+      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set CATALOGUE_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${CATALOGUE_REPLICATION_PASSWORD:?Set CATALOGUE_REPLICATION_PASSWORD}
+      REPLICATION_SLOT: catalogue_replica_a_slot
+      REPLICA_APPLICATION_NAME: catalogue_replica_a
+    entrypoint:
+      - /bin/bash
+      - /usr/local/bin/replica-entrypoint.sh
     volumes:
       - catalogue_replica_a_data:/var/lib/postgresql/data
+      - ./database/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    depends_on:
+      catalogue-db-primary:
+        condition: service_healthy
     networks:
       - catalogue_db_net
       - catalogue_replication_net
@@ -83,8 +129,20 @@ services:
       POSTGRES_DB: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
       POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
       POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+      PRIMARY_HOST: catalogue-db-primary
+      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set CATALOGUE_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${CATALOGUE_REPLICATION_PASSWORD:?Set CATALOGUE_REPLICATION_PASSWORD}
+      REPLICATION_SLOT: catalogue_replica_b_slot
+      REPLICA_APPLICATION_NAME: catalogue_replica_b
+    entrypoint:
+      - /bin/bash
+      - /usr/local/bin/replica-entrypoint.sh
     volumes:
       - catalogue_replica_b_data:/var/lib/postgresql/data
+      - ./database/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    depends_on:
+      catalogue-db-primary:
+        condition: service_healthy
     networks:
       - catalogue_db_net
       - catalogue_replication_net
@@ -96,8 +154,20 @@ services:
       POSTGRES_DB: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
       POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
       POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+      PRIMARY_HOST: catalogue-db-primary
+      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set CATALOGUE_REPLICATION_USER}
+      REPLICATION_PASSWORD: ${CATALOGUE_REPLICATION_PASSWORD:?Set CATALOGUE_REPLICATION_PASSWORD}
+      REPLICATION_SLOT: catalogue_replica_c_slot
+      REPLICA_APPLICATION_NAME: catalogue_replica_c
+    entrypoint:
+      - /bin/bash
+      - /usr/local/bin/replica-entrypoint.sh
     volumes:
       - catalogue_replica_c_data:/var/lib/postgresql/data
+      - ./database/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    depends_on:
+      catalogue-db-primary:
+        condition: service_healthy
     networks:
       - catalogue_db_net
       - catalogue_replication_net

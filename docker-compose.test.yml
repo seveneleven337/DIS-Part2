@@ -1,0 +1,57 @@
+
+services:
+  infra-tests:
+    build:
+      context: .
+      dockerfile: tests/infrastructure/Dockerfile
+    environment:
+      USERS_DB_NAME: ${USERS_DB_NAME:?Set USERS_DB_NAME}
+      USERS_DB_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
+      USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
+
+      CATALOGUE_DB_NAME: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
+      CATALOGUE_DB_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
+      CATALOGUE_DB_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+
+      CAMPUS_A_DB_NAME: ${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
+      CAMPUS_A_DB_USER: ${CAMPUS_A_DB_USER:?Set CAMPUS_A_DB_USER}
+      CAMPUS_A_DB_PASSWORD: ${CAMPUS_A_DB_PASSWORD:?Set CAMPUS_A_DB_PASSWORD}
+
+      CAMPUS_B_DB_NAME: ${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
+      CAMPUS_B_DB_USER: ${CAMPUS_B_DB_USER:?Set CAMPUS_B_DB_USER}
+      CAMPUS_B_DB_PASSWORD: ${CAMPUS_B_DB_PASSWORD:?Set CAMPUS_B_DB_PASSWORD}
+
+      CAMPUS_C_DB_NAME: ${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
+      CAMPUS_C_DB_USER: ${CAMPUS_C_DB_USER:?Set CAMPUS_C_DB_USER}
+      CAMPUS_C_DB_PASSWORD: ${CAMPUS_C_DB_PASSWORD:?Set CAMPUS_C_DB_PASSWORD}
+
+    volumes:
+      - ./tests/infrastructure:/app/tests/infrastructure:ro
+
+    networks:
+      - users_db_net
+      - catalogue_db_net
+      - campus_a_net
+      - campus_b_net
+      - campus_c_net
+
+networks:
+  users_db_net:
+    external: true
+    name: library_users_db_net
+
+  catalogue_db_net:
+    external: true
+    name: library_catalogue_db_net
+
+  campus_a_net:
+    external: true
+    name: library_campus_a_net
+
+  campus_b_net:
+    external: true
+    name: library_campus_b_net
+
+  campus_c_net:
+    external: true
+    name: library_campus_c_net

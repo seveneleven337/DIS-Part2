@@ -1,11 +1,14 @@
 COMPOSE ?= docker compose
+TEST_COMPOSE = $(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml
 SERVICE ?= all
 
 BACKEND_SERVICES := users-api catalogue-api campus-a-api campus-b-api campus-c-api campus-a-worker campus-b-worker campus-c-worker
 FRONTEND_SERVICES := frontend
 NGINX_SERVICES := nginx
 
-.PHONY: help up up-build down build build-backend build-frontend build-nginx restart ps logs validate config
+DATABASE_SERVICES := users-db-primary users-db-standby catalogue-db-primary catalogue-db-replica-a catalogue-db-replica-b catalogue-db-replica-c campus-a-db campus-b-db campus-c-db
+
+.PHONY: help up up-build down build build-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-replication test-persistence test-infra-clean test
 
 help:
 	@echo "Library Management System - Docker Commands"
@@ -26,6 +29,14 @@ help:
 	@echo "  make build-frontend      Build frontend image"
 	@echo "  make build-nginx         Build Nginx image"
 	@echo "  make build SERVICE=name  Build a specific service"
+	@echo ""
+	@echo "Infrastructure tests:"
+	@echo "  make test                Run quick infrastructure tests"
+	@echo "  make test-image          Build the infrastructure test image"
+	@echo "  make test-infra          Run all non-disruptive infrastructure tests"
+	@echo "  make test-replication    Run replication tests"
+	@echo "  make test-persistence    Restart databases and verify data persistence"
+	@echo "  make test-infra-clean    Remove temporary persistence test objects"
 
 up:
 	$(COMPOSE) up -d
@@ -89,7 +100,35 @@ logs:
 
 validate:
 	$(COMPOSE) config --quiet
-	@echo "Docker Compose configuration is valid."
+	$(TEST_COMPOSE) config --quiet
+	@echo "Docker Compose configurations are valid."
 
 config:
 	$(COMPOSE) config
+
+test-image:
+	$(TEST_COMPOSE) build infra-tests
+
+test-infra: test-image
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests
+
+test-replication: test-image
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests python -m pytest -v /app/tests/infrastructure -k replication
+
+test-persistence: test-image
+	@set -eu; \
+	cleanup() { \
+		$(TEST_COMPOSE) run --rm --no-deps infra-tests python tests/infrastructure/persistence_check.py cleanup || true; \
+	}; \
+	trap cleanup EXIT; \
+	echo "Creating temporary persistence markers..."; \
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests python tests/infrastructure/persistence_check.py seed; \
+	echo "Restarting all nine PostgreSQL containers..."; \
+	$(COMPOSE) restart $(DATABASE_SERVICES); \
+	echo "Verifying persistence after restart..."; \
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests python tests/infrastructure/persistence_check.py verify
+
+test-infra-clean: test-image
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests python tests/infrastructure/persistence_check.py cleanup
+
+test: test-infra
