@@ -1,0 +1,109 @@
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from library_backend.database import get_db_session
+from library_backend.security.dependencies import get_current_user
+from library_backend.security.passwords import hash_password, verify_password
+from library_backend.security.tokens import create_access_token
+from library_backend.users.models import User
+from backend.users.schemas import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
+
+
+router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+
+@router.get("/health")
+def auth_health() -> dict[str, str]:
+    """Expose the authentication API health endpoint through the gateway."""
+    return {"status": "healthy", "service": "users-api"}
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    payload: RegisterRequest,
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Register a new student account."""
+    existing_user = session.scalar(
+        select(User).where(User.email == payload.email)
+    )
+
+    if existing_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    user = User(
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        role="student",
+        is_active=True,
+    )
+
+    session.add(user)
+
+    try:
+        session.commit()
+        session.refresh(user)
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from None
+
+    return user
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(
+    payload: LoginRequest,
+    request: Request,
+    session: Session = Depends(get_db_session),
+) -> TokenResponse:
+    """Authenticate a user and return an access token."""
+    user = session.scalar(
+        select(User).where(User.email == payload.email)
+    )
+
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(payload.password, user.password_hash)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = create_access_token(
+        subject=str(user.id),
+        role=user.role,
+        settings=request.app.state.settings,
+    )
+
+    return TokenResponse(
+        access_token=token,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.get("/me", response_model=UserResponse)
+def get_me(
+    user: User = Depends(get_current_user),
+) -> User:
+    """Return the currently authenticated user."""
+    return user
