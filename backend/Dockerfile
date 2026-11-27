@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend/shared /app/backend/shared
 COPY backend/users /app/backend/users
+COPY backend/catalogue /app/backend/catalogue
 
 
 FROM base AS test
