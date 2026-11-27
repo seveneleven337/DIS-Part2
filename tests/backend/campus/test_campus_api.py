@@ -145,5 +145,5 @@ def test_database_engine_and_session_factory_are_injected(
     assert app.state.session_factory is not None
 
 
-def test_campus_base_has_no_tables_yet():
-    assert len(CampusBase.metadata.tables) == 0
+def test_campus_base_registers_physical_copies_table():
+    assert "physical_copies" in CampusBase.metadata.tables
