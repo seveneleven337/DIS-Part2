@@ -1,4 +1,3 @@
-
 import os
 import time
 
@@ -46,3 +45,8 @@ def wait_for_replica(host, prefix, table_name, test_id, timeout=45):
     raise AssertionError(
         f"Replication timeout for {host}. Last error: {last_error}"
     )
+
+
+def gateway_url(path=""):
+    base_url = os.environ.get("GATEWAY_URL", "http://nginx").rstrip("/")
+    return f"{base_url}/{path.lstrip('/')}"

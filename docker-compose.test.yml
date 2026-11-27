@@ -1,10 +1,11 @@
-
 services:
   infra-tests:
     build:
       context: .
       dockerfile: tests/infrastructure/Dockerfile
     environment:
+      GATEWAY_URL: http://nginx
+
       USERS_DB_NAME: ${USERS_DB_NAME:?Set USERS_DB_NAME}
       USERS_DB_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
       USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
@@ -29,6 +30,7 @@ services:
       - ./tests/infrastructure:/app/tests/infrastructure:ro
 
     networks:
+      - gateway_net
       - users_db_net
       - catalogue_db_net
       - campus_a_net
@@ -36,6 +38,10 @@ services:
       - campus_c_net
 
 networks:
+  gateway_net:
+    external: true
+    name: library_gateway_net
+
   users_db_net:
     external: true
     name: library_users_db_net

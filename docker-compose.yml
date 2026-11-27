@@ -17,6 +17,23 @@ x-postgres-common: &postgres-common
 services:
 
   # --------------------------------------------------
+  # API GATEWAY
+  # --------------------------------------------------
+
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    image: library-system-nginx:latest
+    container_name: library-nginx
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8080:80"
+    networks:
+      - gateway_net
+
+  # --------------------------------------------------
   # USERS DATABASE
   # --------------------------------------------------
 
@@ -130,7 +147,7 @@ services:
       POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
       POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
       PRIMARY_HOST: catalogue-db-primary
-      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set CATALOGUE_REPLICATION_USER}
+      REPLICATION_USER: ${CATALOGUE_REPLICATION_USER:?Set REPLICATION_USER}
       REPLICATION_PASSWORD: ${CATALOGUE_REPLICATION_PASSWORD:?Set CATALOGUE_REPLICATION_PASSWORD}
       REPLICATION_SLOT: catalogue_replica_b_slot
       REPLICA_APPLICATION_NAME: catalogue_replica_b

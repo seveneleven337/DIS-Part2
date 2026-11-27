@@ -8,7 +8,7 @@ NGINX_SERVICES := nginx
 
 DATABASE_SERVICES := users-db-primary users-db-standby catalogue-db-primary catalogue-db-replica-a catalogue-db-replica-b catalogue-db-replica-c campus-a-db campus-b-db campus-c-db
 
-.PHONY: help up up-build down build build-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-replication test-persistence test-infra-clean test
+.PHONY: help up up-build down build build-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test
 
 help:
 	@echo "Library Management System - Docker Commands"
@@ -17,7 +17,7 @@ help:
 	@echo "  make up                  Start all services"
 	@echo "  make up-build            Build images and start services"
 	@echo "  make down                Stop services (preserve volumes)"
-	@echo "  make restart             Restart all services"
+	@echo "  make restart             Restart services"
 	@echo "  make ps                  Show service status"
 	@echo "  make logs                Follow all service logs"
 	@echo "  make logs SERVICE=name   Follow logs for one service"
@@ -31,11 +31,12 @@ help:
 	@echo "  make build SERVICE=name  Build a specific service"
 	@echo ""
 	@echo "Infrastructure tests:"
-	@echo "  make test                Run quick infrastructure tests"
+	@echo "  make test                Run all non-disruptive infrastructure tests"
 	@echo "  make test-image          Build the infrastructure test image"
-	@echo "  make test-infra          Run all non-disruptive infrastructure tests"
+	@echo "  make test-infra          Run all infrastructure tests"
+	@echo "  make test-gateway        Run Gateway tests only"
 	@echo "  make test-replication    Run replication tests"
-	@echo "  make test-persistence    Restart databases and verify data persistence"
+	@echo "  make test-persistence    Restart databases and verify persistence"
 	@echo "  make test-infra-clean    Remove temporary persistence test objects"
 
 up:
@@ -72,14 +73,14 @@ build:
 		fi; \
 	fi
 
-build-backend:
-	$(MAKE) build SERVICE=backend
+build-backend: SERVICE = backend
+build-backend: build
 
-build-frontend:
-	$(MAKE) build SERVICE=frontend
+build-frontend: SERVICE = frontend
+build-frontend: build
 
-build-nginx:
-	$(MAKE) build SERVICE=nginx
+build-nginx: SERVICE = nginx
+build-nginx: build
 
 restart:
 	@if [ "$(SERVICE)" = "all" ]; then \
@@ -110,7 +111,12 @@ test-image:
 	$(TEST_COMPOSE) build infra-tests
 
 test-infra: test-image
+	$(COMPOSE) up -d nginx
 	$(TEST_COMPOSE) run --rm --no-deps infra-tests
+
+test-gateway: test-image
+	$(COMPOSE) up -d nginx
+	$(TEST_COMPOSE) run --rm --no-deps infra-tests python -m pytest -v /app/tests/infrastructure -k gateway
 
 test-replication: test-image
 	$(TEST_COMPOSE) run --rm --no-deps infra-tests python -m pytest -v /app/tests/infrastructure -k replication
