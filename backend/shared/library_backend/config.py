@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: SecretStr | None = None
 
+    jwt_secret_key: SecretStr | None = None
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+
     @property
     def database_url_value(self) -> str | None:
         """Return the database URL without exposing it in settings repr."""
@@ -25,6 +29,14 @@ class Settings(BaseSettings):
             return None
 
         return self.database_url.get_secret_value()
+
+    @property
+    def jwt_secret_key_value(self) -> str | None:
+        """Return the JWT signing key without exposing it in settings repr."""
+        if self.jwt_secret_key is None:
+            return None
+
+        return self.jwt_secret_key.get_secret_value()
 
 
 @lru_cache(maxsize=1)
