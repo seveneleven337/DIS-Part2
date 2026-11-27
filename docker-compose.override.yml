@@ -57,3 +57,68 @@ services:
     networks:
       - gateway_net
       - users_db_net
+
+  catalogue-db-bootstrap:
+    image: postgres:17
+    container_name: library-catalogue-db-bootstrap
+    restart: "no"
+    entrypoint:
+      - /bin/bash
+      - /scripts/create-catalogue-api-role.sh
+    environment:
+      POSTGRES_HOST: catalogue-db-primary
+      POSTGRES_USER: ${CATALOGUE_DB_USER:?Set CATALOGUE_DB_USER}
+      POSTGRES_PASSWORD: ${CATALOGUE_DB_PASSWORD:?Set CATALOGUE_DB_PASSWORD}
+      POSTGRES_DB: ${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
+      CATALOGUE_API_DB_USER: ${CATALOGUE_API_DB_USER:?Set CATALOGUE_API_DB_USER}
+      CATALOGUE_API_DB_PASSWORD: ${CATALOGUE_API_DB_PASSWORD:?Set CATALOGUE_API_DB_PASSWORD}
+    volumes:
+      - ./database/catalogue/primary/create-catalogue-api-role.sh:/scripts/create-catalogue-api-role.sh:ro
+    depends_on:
+      catalogue-db-primary:
+        condition: service_healthy
+    networks:
+      - catalogue_db_net
+
+  catalogue-api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-catalogue-api
+    restart: unless-stopped
+    init: true
+    command:
+      - uvicorn
+      - backend.catalogue.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      SERVICE_NAME: catalogue-api
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CATALOGUE_API_DB_USER:?Set CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD:?Set CATALOGUE_API_DB_PASSWORD}@catalogue-db-primary:5432/${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+    expose:
+      - "8000"
+    depends_on:
+      catalogue-db-bootstrap:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - gateway_net
+      - catalogue_db_net

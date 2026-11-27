@@ -1,5 +1,8 @@
+import json
 import os
 import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import psycopg
 
@@ -50,3 +53,39 @@ def wait_for_replica(host, prefix, table_name, test_id, timeout=45):
 def gateway_url(path=""):
     base_url = os.environ.get("GATEWAY_URL", "http://nginx").rstrip("/")
     return f"{base_url}/{path.lstrip('/')}"
+
+
+def api_request(path, method="GET", payload=None, token=None):
+    headers = {}
+    data = None
+
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+
+    request = Request(
+        gateway_url(path),
+        data=data,
+        headers=headers,
+        method=method,
+    )
+
+    try:
+        with urlopen(request, timeout=15) as response:
+            if response.status == 204:
+                return response.status, None
+
+            return response.status, json.loads(response.read())
+
+    except HTTPError as error:
+        body = error.read().decode("utf-8")
+
+        try:
+            parsed_body = json.loads(body)
+        except json.JSONDecodeError:
+            parsed_body = {"detail": body}
+
+        return error.code, parsed_body
