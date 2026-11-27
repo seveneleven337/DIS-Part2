@@ -4,8 +4,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from library_backend.database import get_db_session
-from library_backend.security.dependencies import get_current_user
+from library_backend.security.dependencies import (
+    get_current_user,
+    require_permission,
+)
 from library_backend.security.passwords import hash_password, verify_password
+from library_backend.security.permissions import Permission
 from library_backend.security.tokens import create_access_token
 from library_backend.users.models import User
 from backend.users.schemas import (
@@ -17,6 +21,8 @@ from backend.users.schemas import (
 
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+admin_router = APIRouter(prefix="/api/admin", tags=["Administration"])
 
 
 @router.get("/health")
@@ -107,3 +113,14 @@ def get_me(
 ) -> User:
     """Return the currently authenticated user."""
     return user
+
+
+@admin_router.get(
+    "/health",
+    dependencies=[
+        Depends(require_permission(Permission.USERS_MANAGE))
+    ],
+)
+def admin_health() -> dict[str, str]:
+    """Expose a protected administration health endpoint."""
+    return {"status": "healthy", "service": "users-admin"}
