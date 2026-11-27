@@ -8,7 +8,7 @@ NGINX_SERVICES := nginx
 
 DATABASE_SERVICES := users-db-primary users-db-standby catalogue-db-primary catalogue-db-replica-a catalogue-db-replica-b catalogue-db-replica-c campus-a-db campus-b-db campus-c-db
 
-.PHONY: help up up-build down build build-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test
+.PHONY: help up up-build down build build-backend test-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test
 
 help:
 	@echo "Library Management System - Docker Commands"
@@ -24,11 +24,12 @@ help:
 	@echo "  make validate            Validate Docker Compose configuration"
 	@echo ""
 	@echo "Build:"
-	@echo "  make build               Build all images"
-	@echo "  make build-backend       Build backend images"
+	@echo "  make build               Build all Compose images"
+	@echo "  make build-backend       Build shared backend runtime image"
+	@echo "  make test-backend        Run backend tests inside Docker"
 	@echo "  make build-frontend      Build frontend image"
 	@echo "  make build-nginx         Build Nginx image"
-	@echo "  make build SERVICE=name  Build a specific service"
+	@echo "  make build SERVICE=name  Build a specific Compose service"
 	@echo ""
 	@echo "Infrastructure tests:"
 	@echo "  make test                Run all non-disruptive infrastructure tests"
@@ -73,8 +74,12 @@ build:
 		fi; \
 	fi
 
-build-backend: SERVICE = backend
-build-backend: build
+build-backend:
+	docker build -f backend/Dockerfile --target runtime -t library-system-backend:dev .
+
+test-backend:
+	docker build -f backend/Dockerfile --target test -t library-system-backend-test:dev .
+	docker run --rm library-system-backend-test:dev
 
 build-frontend: SERVICE = frontend
 build-frontend: build
