@@ -48,3 +48,6 @@ coverage.xml
 *.tmp
 *.bak
 *.orig
+
+# Database backups
+backups/
