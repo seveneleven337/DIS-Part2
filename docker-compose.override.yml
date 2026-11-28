@@ -6,9 +6,11 @@ services:
     restart: "no"
     entrypoint:
       - /bin/bash
-      - /scripts/create-users-api-role.sh
+      - -c
+      - /scripts/create-users-api-role.sh && /scripts/enable-sync-replication.sh
     environment:
       POSTGRES_HOST: users-db-primary
+      SYNC_STANDBY_NAME: users_standby
       POSTGRES_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
       POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
       POSTGRES_DB: ${USERS_DB_NAME:?Set USERS_DB_NAME}
@@ -16,8 +18,11 @@ services:
       USERS_API_DB_PASSWORD: ${USERS_API_DB_PASSWORD:?Set USERS_API_DB_PASSWORD}
     volumes:
       - ./database/users/primary/create-users-api-role.sh:/scripts/create-users-api-role.sh:ro
+      - ./database/users/primary/enable-sync-replication.sh:/scripts/enable-sync-replication.sh:ro
     depends_on:
       users-db-primary:
+        condition: service_healthy
+      users-db-standby:
         condition: service_healthy
     networks:
       - users_db_net
