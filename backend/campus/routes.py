@@ -19,6 +19,7 @@ from backend.campus.dependencies import (
     get_campus_settings_from_request,
     require_campus_staff,
 )
+from backend.campus.events import record_availability_change
 from backend.campus.loan_routes import loan_router
 from backend.campus.models import CopyStatus, PhysicalCopy
 from backend.campus.schemas import (
@@ -147,6 +148,7 @@ def create_copy(
             status=CopyStatus.AVAILABLE,
         )
         session.add(physical_copy)
+        record_availability_change(session, physical_copy, settings.campus_id)
 
         try:
             session.commit()
@@ -170,17 +172,24 @@ def update_copy(
     _: TokenPrincipal = Depends(
         require_campus_staff(Permission.INVENTORY_MANAGE)
     ),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
     session: Session = Depends(get_db_session),
 ) -> PhysicalCopy:
     """Change a copy's status or shelf location."""
-    physical_copy = _get_copy_or_404(session, copy_id)
-    changes = payload.model_dump(exclude_unset=True)
+    physical_copy = session.get(PhysicalCopy, copy_id, with_for_update=True)
 
-    if (
-        "status" in changes
-        and changes["status"] != physical_copy.status
-        and physical_copy.status == CopyStatus.LOANED
-    ):
+    if physical_copy is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Copy not found.",
+        )
+
+    changes = payload.model_dump(exclude_unset=True)
+    status_changed = (
+        "status" in changes and changes["status"] != physical_copy.status
+    )
+
+    if status_changed and physical_copy.status == CopyStatus.LOANED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A loaned copy must be returned before its status changes.",
@@ -188,6 +197,9 @@ def update_copy(
 
     for field, value in changes.items():
         setattr(physical_copy, field, value)
+
+    if status_changed:
+        record_availability_change(session, physical_copy, settings.campus_id)
 
     session.commit()
     session.refresh(physical_copy)

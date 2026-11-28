@@ -3,13 +3,17 @@ from enum import Enum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
     Enum as SQLAlchemyEnum,
     ForeignKey,
     Index,
+    Integer,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     func,
@@ -102,6 +106,15 @@ class PhysicalCopy(CampusBase):
     acquired_at: Mapped[date | None] = mapped_column(
         Date,
         nullable=True,
+    )
+
+    # Bumped on every availability change, under the copy's row lock.
+    # Other campuses keep only the highest version they have seen.
+    availability_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -210,3 +223,117 @@ class Loan(CampusBase):
     )
 
     copy: Mapped[PhysicalCopy] = relationship(lazy="joined")
+
+
+# BIGINT identity in Postgres; SQLite only autoincrements INTEGER keys.
+_BigIntId = BigInteger().with_variant(Integer, "sqlite")
+
+
+class OutboxEvent(CampusBase):
+    """An event waiting to be delivered to one other campus.
+
+    Written in the same transaction as the change it describes. One row
+    per destination so each peer is retried independently.
+    """
+
+    __tablename__ = "outbox_events"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id",
+            "destination_campus",
+            name="uq_outbox_events_event_destination",
+        ),
+        Index(
+            "ix_outbox_events_pending",
+            "next_attempt_at",
+            "id",
+            postgresql_where=text("sent_at IS NULL"),
+            sqlite_where=text("sent_at IS NULL"),
+        ),
+        CheckConstraint(
+            "destination_campus IN ('A', 'B', 'C')",
+            name="ck_outbox_events_destination_valid",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        _BigIntId,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    event_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=False,
+    )
+
+    event_type: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    destination_campus: Mapped[str] = mapped_column(
+        String(1),
+        nullable=False,
+    )
+
+    payload: Mapped[dict] = mapped_column(
+        JSON,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+
+class InboxEvent(CampusBase):
+    """Ids of events already applied, so redeliveries are ignored."""
+
+    __tablename__ = "inbox_events"
+
+    event_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+    )
+
+    event_type: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    source_campus: Mapped[str] = mapped_column(
+        String(1),
+        nullable=False,
+    )
+
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )

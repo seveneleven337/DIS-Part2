@@ -67,6 +67,7 @@ def test_physical_copy_has_expected_columns(database_engine):
         "status",
         "shelf_location",
         "acquired_at",
+        "availability_version",
         "created_at",
         "updated_at",
     }

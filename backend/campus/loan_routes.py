@@ -28,6 +28,7 @@ from backend.campus.dependencies import (
     get_campus_settings_from_request,
     require_campus_staff,
 )
+from backend.campus.events import record_availability_change
 from backend.campus.models import CopyStatus, Loan, LoanStatus
 from backend.campus.schemas import (
     BorrowRequest,
@@ -140,6 +141,7 @@ def borrow_copy(
     loan.copy = physical_copy
     physical_copy.status = CopyStatus.LOANED
     session.add(loan)
+    record_availability_change(session, physical_copy, settings.campus_id)
 
     try:
         session.commit()
@@ -186,6 +188,7 @@ def return_copy(
         session.rollback()
         raise _workflow_http_error(exc) from None
 
+    record_availability_change(session, physical_copy, settings.campus_id)
     session.commit()
 
     return LoanResponse.from_loan(loan)

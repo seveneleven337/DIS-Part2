@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.pool import StaticPool
 
 from backend.campus.clients import (
@@ -15,7 +15,12 @@ from backend.campus.clients import (
 )
 from backend.campus.config import CampusSettings
 from backend.campus.main import create_campus_app
-from backend.campus.models import CampusBase, CopyStatus, PhysicalCopy
+from backend.campus.models import (
+    CampusBase,
+    CopyStatus,
+    OutboxEvent,
+    PhysicalCopy,
+)
 from library_backend.security.tokens import create_access_token
 
 
@@ -139,3 +144,10 @@ def borrow(client: TestClient, barcode: str, user_id: UUID, headers):
 def get_copy_status(client: TestClient, copy_id: UUID) -> CopyStatus:
     with client.app.state.session_factory() as session:
         return session.get(PhysicalCopy, copy_id).status
+
+
+def outbox_rows(client: TestClient) -> list[OutboxEvent]:
+    with client.app.state.session_factory() as session:
+        return list(
+            session.scalars(select(OutboxEvent).order_by(OutboxEvent.id))
+        )
