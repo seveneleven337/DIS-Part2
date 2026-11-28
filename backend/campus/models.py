@@ -15,7 +15,12 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    relationship,
+)
 
 
 class CampusBase(DeclarativeBase):
@@ -203,3 +208,5 @@ class Loan(CampusBase):
         nullable=False,
         default=LoanStatus.ACTIVE,
     )
+
+    copy: Mapped[PhysicalCopy] = relationship(lazy="joined")

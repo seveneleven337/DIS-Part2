@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from library_backend.security.permissions import Permission, Role
 from library_backend.security.token_dependencies import (
@@ -9,6 +10,9 @@ from library_backend.security.token_dependencies import (
 )
 
 from backend.campus.config import CampusSettings
+
+
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_campus_settings_from_request(request: Request) -> CampusSettings:
@@ -42,3 +46,17 @@ def require_campus_staff(
         return principal
 
     return campus_staff_dependency
+
+
+def get_bearer_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    """Return the caller's raw bearer token so it can be forwarded."""
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return credentials.credentials

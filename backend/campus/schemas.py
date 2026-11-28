@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.campus.barcodes import BARCODE_PATTERN, normalize_barcode
-from backend.campus.models import CopyStatus
+from backend.campus.models import CopyStatus, Loan, LoanStatus
 
 
 # Statuses that only the loan and return workflows may set.
@@ -102,3 +102,43 @@ class CopyUpdate(BaseModel):
     @classmethod
     def normalize_shelf_location(cls, value: str | None) -> str | None:
         return _normalize_optional_text(value)
+
+
+class BorrowRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    barcode: str = Field(min_length=1, max_length=64)
+    user_id: UUID
+
+    @field_validator("barcode")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return normalize_barcode(value)
+
+
+class LoanResponse(BaseModel):
+    id: UUID
+    user_id: UUID
+    copy_id: UUID
+    barcode: str
+    catalogue_book_id: UUID
+    loaned_at: datetime
+    due_at: datetime
+    returned_at: datetime | None
+    returned_at_campus: str | None
+    status: LoanStatus
+
+    @classmethod
+    def from_loan(cls, loan: Loan) -> "LoanResponse":
+        return cls(
+            id=loan.id,
+            user_id=loan.user_id,
+            copy_id=loan.copy_id,
+            barcode=loan.copy.barcode,
+            catalogue_book_id=loan.copy.catalogue_book_id,
+            loaned_at=loan.loaned_at,
+            due_at=loan.due_at,
+            returned_at=loan.returned_at,
+            returned_at_campus=loan.returned_at_campus,
+            status=loan.status,
+        )

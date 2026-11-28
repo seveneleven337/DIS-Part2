@@ -19,6 +19,7 @@ from backend.campus.dependencies import (
     get_campus_settings_from_request,
     require_campus_staff,
 )
+from backend.campus.loan_routes import loan_router
 from backend.campus.models import CopyStatus, PhysicalCopy
 from backend.campus.schemas import (
     CopyCreate,
@@ -29,6 +30,7 @@ from backend.campus.schemas import (
 
 
 router = APIRouter(prefix="/api/campus", tags=["Campus"])
+router.include_router(loan_router)
 
 
 @router.get("/info")

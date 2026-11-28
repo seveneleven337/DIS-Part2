@@ -13,6 +13,10 @@ class CampusSettings(Settings):
     campus_id: CampusId = "A"
     service_name: str = "campus-api"
 
+    users_api_url: str | None = None
+    http_timeout_seconds: float = 3.0
+    loan_period_days: int = 14
+
 
 @lru_cache(maxsize=1)
 def get_campus_settings() -> CampusSettings:

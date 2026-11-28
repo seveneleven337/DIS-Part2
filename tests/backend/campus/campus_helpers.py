@@ -1,5 +1,6 @@
 """Shared helpers for campus API tests."""
 
+from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -7,6 +8,11 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
+from backend.campus.clients import (
+    UserNotFoundError,
+    UsersApiUnavailableError,
+    get_users_client,
+)
 from backend.campus.config import CampusSettings
 from backend.campus.main import create_campus_app
 from backend.campus.models import CampusBase, CopyStatus, PhysicalCopy
@@ -79,3 +85,57 @@ def insert_copy(
         session.refresh(physical_copy)
 
     return physical_copy
+
+
+@dataclass
+class FakeUsersClient:
+    """Stand-in for the Users API client.
+
+    ``error`` (an exception instance) is raised instead of answering.
+    ``events`` is shared with database listeners to check call ordering.
+    """
+
+    active: bool = True
+    error: Exception | None = None
+    calls: list[tuple[UUID, str]] = field(default_factory=list)
+    events: list[str] = field(default_factory=list)
+
+    def is_active(self, user_id: UUID, bearer_token: str) -> bool:
+        self.calls.append((user_id, bearer_token))
+        self.events.append("eligibility")
+
+        if self.error is not None:
+            raise self.error
+
+        return self.active
+
+
+def use_fake_users_client(
+    client: TestClient,
+    fake: FakeUsersClient | None = None,
+) -> FakeUsersClient:
+    fake = fake or FakeUsersClient()
+    client.app.dependency_overrides[get_users_client] = lambda: fake
+
+    return fake
+
+
+def users_api_down() -> FakeUsersClient:
+    return FakeUsersClient(error=UsersApiUnavailableError("down"))
+
+
+def unknown_user() -> FakeUsersClient:
+    return FakeUsersClient(error=UserNotFoundError("missing"))
+
+
+def borrow(client: TestClient, barcode: str, user_id: UUID, headers):
+    return client.post(
+        "/api/campus/loans",
+        json={"barcode": barcode, "user_id": str(user_id)},
+        headers=headers,
+    )
+
+
+def get_copy_status(client: TestClient, copy_id: UUID) -> CopyStatus:
+    with client.app.state.session_factory() as session:
+        return session.get(PhysicalCopy, copy_id).status

@@ -164,6 +164,7 @@ services:
     environment:
       SERVICE_NAME: campus-a-api
       CAMPUS_ID: A
+      USERS_API_URL: http://users-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}:${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}@campus-a-db:5432/${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
@@ -230,6 +231,7 @@ services:
     environment:
       SERVICE_NAME: campus-b-api
       CAMPUS_ID: B
+      USERS_API_URL: http://users-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_B_API_DB_USER:?Set CAMPUS_B_API_DB_USER}:${CAMPUS_B_API_DB_PASSWORD:?Set CAMPUS_B_API_DB_PASSWORD}@campus-b-db:5432/${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
@@ -296,6 +298,7 @@ services:
     environment:
       SERVICE_NAME: campus-c-api
       CAMPUS_ID: C
+      USERS_API_URL: http://users-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_C_API_DB_USER:?Set CAMPUS_C_API_DB_USER}:${CAMPUS_C_API_DB_PASSWORD:?Set CAMPUS_C_API_DB_PASSWORD}@campus-c-db:5432/${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
