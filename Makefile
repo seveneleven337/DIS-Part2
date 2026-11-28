@@ -8,7 +8,7 @@ NGINX_SERVICES := nginx
 
 DATABASE_SERVICES := users-db-primary users-db-standby catalogue-db-primary catalogue-db-replica-a catalogue-db-replica-b catalogue-db-replica-c campus-a-db campus-b-db campus-c-db
 
-.PHONY: help up up-build down build build-backend test-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test backup restore
+.PHONY: help up up-build down build build-backend test-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test backup restore seed
 
 help:
 	@echo "Library Management System - Docker Commands"
@@ -22,6 +22,7 @@ help:
 	@echo "  make logs                Follow all service logs"
 	@echo "  make logs SERVICE=name   Follow logs for one service"
 	@echo "  make validate            Validate Docker Compose configuration"
+	@echo "  make seed                Load the mock data (asks for SEED_PASSWORD)"
 	@echo "  make backup              Dump the writable databases to backups/"
 	@echo "  make restore BACKUP=dir  Restore a backup made by make backup"
 	@echo ""
@@ -152,3 +153,6 @@ backup:
 restore:
 	@test -n "$(BACKUP)" || { echo "Usage: make restore BACKUP=backups/<timestamp>"; exit 1; }
 	bash infrastructure/scripts/restore.sh "$(BACKUP)"
+
+seed:
+	bash infrastructure/scripts/seed.sh
