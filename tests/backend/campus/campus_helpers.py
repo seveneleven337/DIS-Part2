@@ -9,8 +9,11 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.pool import StaticPool
 
 from backend.campus.clients import (
+    PeerRejectedError,
+    PeerUnavailableError,
     UserNotFoundError,
     UsersApiUnavailableError,
+    get_peer_client,
     get_users_client,
 )
 from backend.campus.config import CampusSettings
@@ -159,3 +162,51 @@ def service_headers(client: TestClient, campus: str) -> dict[str, str]:
     token = create_service_token(campus, client.app.state.settings)
 
     return {"Authorization": f"Bearer {token}"}
+
+
+@dataclass
+class InProcessPeers:
+    """Routes peer calls to other in-memory campus apps, like the network.
+
+    Campuses listed in ``down`` behave as unreachable.
+    """
+
+    sender: str
+    clients: dict[str, TestClient]
+    down: set[str] = field(default_factory=set)
+
+    def _post(self, campus_id: str, path: str, payload: dict):
+        if campus_id in self.down or campus_id not in self.clients:
+            raise PeerUnavailableError(f"campus {campus_id} unreachable")
+
+        client = self.clients[campus_id]
+
+        return client.post(
+            path,
+            json=payload,
+            headers=service_headers(client, self.sender),
+        )
+
+    def send_event(self, campus_id: str, payload: dict) -> None:
+        response = self._post(campus_id, "/api/campus/internal/events", payload)
+
+        if response.status_code != 200:
+            raise PeerUnavailableError(response.text)
+
+    def forward_return(self, campus_id: str, payload: dict):
+        response = self._post(campus_id, "/api/campus/internal/returns", payload)
+
+        if response.status_code in (404, 409, 422):
+            raise PeerRejectedError(
+                response.status_code,
+                response.json().get("detail", ""),
+            )
+
+        if response.status_code != 200:
+            raise PeerUnavailableError(response.text)
+
+        return response.json()
+
+
+def use_peers(client: TestClient, peers) -> None:
+    client.app.dependency_overrides[get_peer_client] = lambda: peers

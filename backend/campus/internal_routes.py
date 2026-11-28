@@ -16,13 +16,27 @@ from library_backend.security.token_dependencies import (
     require_token_permission,
 )
 
+from backend.campus.barcodes import owning_campus_of
 from backend.campus.config import CampusSettings
 from backend.campus.dependencies import get_campus_settings_from_request
-from backend.campus.models import InboxEvent, RemoteAvailability
-from backend.campus.schemas import AvailabilityChangedEvent, EventReceipt
+from backend.campus.events import record_availability_change
+from backend.campus.models import CopyStatus, InboxEvent, RemoteAvailability
+from backend.campus.schemas import (
+    AvailabilityChangedEvent,
+    EventReceipt,
+    ForwardedReturn,
+    ForwardedReturnReceipt,
+)
+from backend.campus.services import (
+    LoanWorkflowError,
+    close_open_loan,
+    lock_copy_by_barcode,
+)
 
 
 internal_router = APIRouter(prefix="/internal", tags=["Campus internal"])
+
+RETURN_FORWARDED = "RETURN_FORWARDED"
 
 # A concurrent insert of the same inbox id or remote row makes the commit
 # fail once; the second pass then sees the committed row.
@@ -117,3 +131,75 @@ def receive_event(
 
             if attempt == APPLY_ATTEMPTS:
                 raise
+
+
+@internal_router.post("/returns", response_model=ForwardedReturnReceipt)
+def receive_forwarded_return(
+    payload: ForwardedReturn,
+    principal: TokenPrincipal = Depends(require_peer_service),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
+    session: Session = Depends(get_db_session),
+) -> ForwardedReturnReceipt:
+    """Close a loan for a copy that was handed in at another campus.
+
+    The loan keeps the real hand-in time and campus, and the copy becomes
+    IN_TRANSIT until it is back on the shelf here. The request id is kept
+    in the inbox, so a retried request never closes a loan twice.
+    """
+    if payload.returned_at_campus != principal.campus:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Return campus does not match the calling campus.",
+        )
+
+    if owning_campus_of(payload.barcode) != settings.campus_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="This campus does not own that copy.",
+        )
+
+    duplicate = ForwardedReturnReceipt(
+        request_id=payload.request_id,
+        result="duplicate",
+    )
+
+    try:
+        # Lock first, then check the inbox: a concurrent retry waits on the
+        # lock and then sees the first request's committed inbox row.
+        physical_copy = lock_copy_by_barcode(session, payload.barcode)
+
+        if session.get(InboxEvent, payload.request_id) is not None:
+            session.rollback()
+            return duplicate
+
+        close_open_loan(
+            session,
+            physical_copy,
+            returned_at=payload.returned_at,
+            returned_at_campus=payload.returned_at_campus,
+            copy_status_after=CopyStatus.IN_TRANSIT,
+        )
+    except LoanWorkflowError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+        ) from None
+
+    record_availability_change(session, physical_copy, settings.campus_id)
+    session.add(
+        InboxEvent(
+            event_id=payload.request_id,
+            event_type=RETURN_FORWARDED,
+            source_campus=payload.returned_at_campus,
+        )
+    )
+
+    try:
+        session.commit()
+    except IntegrityError:
+        # A concurrent retry with the same request id got there first.
+        session.rollback()
+        return duplicate
+
+    return ForwardedReturnReceipt(request_id=payload.request_id, result="applied")

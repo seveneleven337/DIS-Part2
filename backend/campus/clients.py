@@ -77,6 +77,19 @@ class PeerUnavailableError(RuntimeError):
     """A peer campus did not accept the request; try again later."""
 
 
+class PeerRejectedError(RuntimeError):
+    """A peer refused the request for good; retrying will not help."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+# Answers to a forwarded return that mean "never going to work".
+_RETURN_REJECTION_STATUSES = frozenset({404, 409, 422})
+
+
 class PeerCampusClient:
     """Calls other campuses' internal endpoints with a service token."""
 
@@ -84,7 +97,13 @@ class PeerCampusClient:
         self._settings = settings
         self._urls = settings.peer_urls
 
-    def _post(self, campus_id: str, path: str, payload: Any) -> Any:
+    def _post(
+        self,
+        campus_id: str,
+        path: str,
+        payload: Any,
+        rejection_statuses: frozenset[int] = frozenset(),
+    ) -> Any:
         base_url = self._urls.get(campus_id)
 
         if base_url is None:
@@ -103,6 +122,15 @@ class PeerCampusClient:
         except ServiceUnavailableError as exc:
             raise PeerUnavailableError(str(exc)) from None
 
+        if response.status in rejection_statuses:
+            detail = response.body.get("detail") if isinstance(
+                response.body, dict
+            ) else None
+            raise PeerRejectedError(
+                response.status,
+                str(detail or f"Campus {campus_id} refused the request."),
+            )
+
         if response.status != 200:
             raise PeerUnavailableError(
                 f"Campus {campus_id} answered {response.status}: {response.body}"
@@ -112,3 +140,16 @@ class PeerCampusClient:
 
     def send_event(self, campus_id: str, payload: dict[str, Any]) -> None:
         self._post(campus_id, "/api/campus/internal/events", payload)
+
+    def forward_return(self, campus_id: str, payload: dict[str, Any]) -> Any:
+        return self._post(
+            campus_id,
+            "/api/campus/internal/returns",
+            payload,
+            rejection_statuses=_RETURN_REJECTION_STATUSES,
+        )
+
+
+def get_peer_client(request: Request) -> PeerCampusClient:
+    """FastAPI dependency; tests replace it via ``dependency_overrides``."""
+    return PeerCampusClient(request.app.state.settings)

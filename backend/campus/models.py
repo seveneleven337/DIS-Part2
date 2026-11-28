@@ -395,3 +395,87 @@ class RemoteAvailability(CampusBase):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class PendingReturn(CampusBase):
+    """A copy of another campus handed in here, to be reported to its owner.
+
+    Written before the owner is contacted; ``delivered_at`` is set once the
+    owner has closed the loan. ``rejected_at`` marks a return the owner
+    refused for good (for example, the copy was not on loan).
+    """
+
+    __tablename__ = "pending_returns"
+
+    __table_args__ = (
+        # At most one outstanding return per copy.
+        Index(
+            "uq_pending_returns_barcode_outstanding",
+            "barcode",
+            unique=True,
+            postgresql_where=text(
+                "delivered_at IS NULL AND rejected_at IS NULL"
+            ),
+            sqlite_where=text("delivered_at IS NULL AND rejected_at IS NULL"),
+        ),
+        CheckConstraint(
+            "owner_campus IN ('A', 'B', 'C')",
+            name="ck_pending_returns_owner_valid",
+        ),
+    )
+
+    # Sent to the owner as the idempotency key.
+    request_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    barcode: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    owner_campus: Mapped[str] = mapped_column(
+        String(1),
+        nullable=False,
+    )
+
+    # The real hand-in time at this campus.
+    returned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    rejected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )

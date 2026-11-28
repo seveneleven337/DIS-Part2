@@ -1,8 +1,8 @@
 from datetime import timedelta
 from math import ceil
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,10 +16,12 @@ from library_backend.security.token_dependencies import (
 
 from backend.campus.barcodes import owning_campus_of
 from backend.campus.clients import (
+    PeerCampusClient,
     UserNotFoundError,
     UsersApiRejectedError,
     UsersApiUnavailableError,
     UsersClient,
+    get_peer_client,
     get_users_client,
 )
 from backend.campus.config import CampusSettings
@@ -29,11 +31,13 @@ from backend.campus.dependencies import (
     require_campus_staff,
 )
 from backend.campus.events import record_availability_change
-from backend.campus.models import CopyStatus, Loan, LoanStatus
+from backend.campus.models import CopyStatus, Loan, LoanStatus, PendingReturn
+from backend.campus.remote_returns import forward_pending_return
 from backend.campus.schemas import (
     BorrowRequest,
     LoanListResponse,
     LoanResponse,
+    RemoteReturnResponse,
     ReturnRequest,
 )
 from backend.campus.services import (
@@ -153,14 +157,25 @@ def borrow_copy(
     return LoanResponse.from_loan(loan)
 
 
-@loan_router.post("/returns", response_model=LoanResponse)
+@loan_router.post(
+    "/returns",
+    response_model=LoanResponse | RemoteReturnResponse,
+    responses={
+        202: {
+            "model": RemoteReturnResponse,
+            "description": "Owner unreachable; the return will be retried.",
+        },
+    },
+)
 def return_copy(
     payload: ReturnRequest,
+    response: Response,
     _: TokenPrincipal = Depends(require_campus_staff(Permission.LOANS_MANAGE)),
+    peers: PeerCampusClient = Depends(get_peer_client),
     settings: CampusSettings = Depends(get_campus_settings_from_request),
     session: Session = Depends(get_db_session),
-) -> LoanResponse:
-    """Take back a copy handed in at this campus."""
+) -> LoanResponse | RemoteReturnResponse:
+    """Take back a copy handed in at this campus, whoever owns it."""
     owner = owning_campus_of(payload.barcode)
 
     if owner is None:
@@ -170,9 +185,13 @@ def return_copy(
         )
 
     if owner != settings.campus_id:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Copy belongs to campus {owner}.",
+        return _return_to_other_campus(
+            payload.barcode,
+            owner,
+            response,
+            peers,
+            settings,
+            session,
         )
 
     try:
@@ -192,6 +211,58 @@ def return_copy(
     session.commit()
 
     return LoanResponse.from_loan(loan)
+
+
+def _return_to_other_campus(
+    barcode: str,
+    owner: str,
+    response: Response,
+    peers: PeerCampusClient,
+    settings: CampusSettings,
+    session: Session,
+) -> RemoteReturnResponse:
+    """Record the hand-in here, then report it to the owning campus.
+
+    The pending row is committed before the owner is contacted, so the
+    return survives a crash or an unreachable owner, and no transaction is
+    open during the call. The worker retries anything not delivered.
+    """
+    now = utc_now()
+    pending = PendingReturn(
+        request_id=uuid4(),
+        barcode=barcode,
+        owner_campus=owner,
+        returned_at=now,
+    )
+    session.add(pending)
+
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This copy's return is already waiting to reach its owner.",
+        ) from None
+
+    outcome = forward_pending_return(session, pending, peers, settings, now)
+
+    if outcome == "rejected":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Campus {owner} refused the return: {pending.last_error}",
+        )
+
+    if outcome == "failed":
+        response.status_code = status.HTTP_202_ACCEPTED
+
+    return RemoteReturnResponse(
+        request_id=pending.request_id,
+        barcode=barcode,
+        owner_campus=owner,
+        returned_at=now,
+        status="FORWARDED" if outcome == "delivered" else "PENDING",
+    )
 
 
 def _paginate_loans(

@@ -10,11 +10,11 @@ from backend.campus.config import CampusSettings
 from backend.campus.models import OutboxEvent, RemoteAvailability
 from backend.campus.workers.sync_worker import backoff_delay, run_once
 from campus_helpers import (
+    InProcessPeers,
     auth_headers,
     borrow,
     insert_copy,
     outbox_rows,
-    service_headers,
     use_fake_users_client,
 )
 
@@ -33,24 +33,8 @@ class FakePeers:
 
         self.sent.append((campus_id, payload))
 
-
-@dataclass
-class InProcessPeers:
-    """Delivers events to other in-memory campus apps, like the network."""
-
-    sender: str
-    clients: dict
-
-    def send_event(self, campus_id, payload):
-        client = self.clients[campus_id]
-        response = client.post(
-            "/api/campus/internal/events",
-            json=payload,
-            headers=service_headers(client, self.sender),
-        )
-
-        if response.status_code != 200:
-            raise PeerUnavailableError(response.text)
+    def forward_return(self, campus_id, payload):
+        raise AssertionError("no returns expected in these tests")
 
 
 def lend_one(client, barcode="A-000001"):

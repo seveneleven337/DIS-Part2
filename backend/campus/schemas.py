@@ -185,3 +185,36 @@ class AvailabilityChangedEvent(BaseModel):
 class EventReceipt(BaseModel):
     event_id: UUID
     result: Literal["applied", "stale", "duplicate"]
+
+
+class RemoteReturnResponse(BaseModel):
+    """Answer for a copy returned here that another campus owns."""
+
+    request_id: UUID
+    barcode: str
+    owner_campus: CampusId
+    returned_at: datetime
+    # FORWARDED: the owner has closed the loan.
+    # PENDING: the owner was unreachable; the worker will retry.
+    status: Literal["FORWARDED", "PENDING"]
+
+
+class ForwardedReturn(BaseModel):
+    """Body of POST /internal/returns, sent by the receiving campus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    barcode: str = Field(min_length=1, max_length=64)
+    returned_at: datetime
+    returned_at_campus: CampusId
+
+    @field_validator("barcode")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return normalize_barcode(value)
+
+
+class ForwardedReturnReceipt(BaseModel):
+    request_id: UUID
+    result: Literal["applied", "duplicate"]
