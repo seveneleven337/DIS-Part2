@@ -140,9 +140,11 @@ class PeerCampusClient:
         return response.body
 
     def send_event(self, campus_id: str, payload: dict[str, Any]) -> None:
+        """Deliver one outbox event to a peer campus. Raises PeerUnavailableError to retry."""
         self._post(campus_id, "/api/campus/internal/events", payload)
 
     def forward_return(self, campus_id: str, payload: dict[str, Any]) -> Any:
+        """Report a hand-in to the owning campus. Returns its receipt; raises PeerRejectedError if refused for good."""
         return self._post(
             campus_id,
             "/api/campus/internal/returns",
@@ -168,6 +170,7 @@ class PeerCampusClient:
         )
 
     def commit_transfer(self, campus_id: str, transfer_id: UUID) -> Any:
+        """Tell the destination to commit its half of a transfer (idempotent)."""
         return self._post(
             campus_id,
             f"/api/campus/internal/transfers/{transfer_id}/commit",
@@ -176,6 +179,7 @@ class PeerCampusClient:
         )
 
     def rollback_transfer(self, campus_id: str, transfer_id: UUID) -> Any:
+        """Tell the destination to roll back its half of a transfer (idempotent)."""
         return self._post(
             campus_id,
             f"/api/campus/internal/transfers/{transfer_id}/rollback",

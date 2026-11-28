@@ -10,6 +10,8 @@ from library_backend.campuses import CampusId
 
 
 class RegisterRequest(BaseModel):
+    """Body of POST /api/auth/register (always a student)."""
+
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=5, max_length=320)
@@ -32,6 +34,8 @@ PersonRole = Literal["student", "librarian", "admin"]
 
 
 class AdminUserCreate(RegisterRequest):
+    """Body of POST /api/admin/users."""
+
     role: PersonRole = "student"
 
     @model_validator(mode="after")
@@ -53,6 +57,8 @@ class AdminUserUpdate(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    """Body of POST /api/auth/login."""
+
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=5, max_length=320)
@@ -70,6 +76,8 @@ class LoginRequest(BaseModel):
 
 
 class UserResponse(BaseModel):
+    """A user account without its password hash."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -81,17 +89,23 @@ class UserResponse(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """Answer to a login: the access token and the user."""
+
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
 
 
 class EligibilityResponse(BaseModel):
+    """Whether a user may borrow right now."""
+
     user_id: UUID
     active: bool
 
 
 class AuditEntry(BaseModel):
+    """One audit log row."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -103,6 +117,8 @@ class AuditEntry(BaseModel):
 
 
 class AuditPage(BaseModel):
+    """One page of audit log rows, newest first."""
+
     items: list[AuditEntry]
     total: int
     page: int

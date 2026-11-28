@@ -27,6 +27,7 @@ def create_service_token(
     settings: Settings,
     ttl: timedelta = SERVICE_TOKEN_TTL,
 ) -> str:
+    """Signed 60-second token for calls from campus_id's services to other campuses."""
     if not is_valid_campus_id(campus_id):
         raise ValueError("Service tokens need a valid campus id.")
 

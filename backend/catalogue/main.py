@@ -15,6 +15,7 @@ REPLICA_CONNECT_TIMEOUT_SECONDS = 2
 
 
 def create_replica_engine(database_url: str) -> Engine:
+    """Engine for a read replica, with a short connect timeout so a down replica is skipped fast."""
     return create_engine(
         database_url,
         pool_pre_ping=True,

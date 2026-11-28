@@ -413,6 +413,8 @@ def _received(ctx: TransferContext, transfer_id: UUID) -> bool:
 
 @dataclass
 class RecoveryReport:
+    """Counts from one recovery pass."""
+
     finished: int = 0
     still_open: int = 0
     resolved_incoming: int = 0

@@ -13,6 +13,7 @@ BARCODE_DIGITS = 6
 
 
 def normalize_barcode(barcode: str) -> str:
+    """Trim and upper-case a barcode, e.g. ' a-000123 ' -> 'A-000123'."""
     return barcode.strip().upper()
 
 

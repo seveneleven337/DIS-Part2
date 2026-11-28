@@ -2,6 +2,8 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
+    """Roles a token can carry."""
+
     ADMIN = "admin"
     LIBRARIAN = "librarian"
     STUDENT = "student"
@@ -10,6 +12,8 @@ class Role(StrEnum):
 
 
 class Permission(StrEnum):
+    """Permissions checked by the API dependencies; see ROLE_PERMISSIONS."""
+
     USERS_READ = "users:read"
     USERS_MANAGE = "users:manage"
     CATALOGUE_READ = "catalogue:read"

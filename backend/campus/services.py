@@ -22,6 +22,7 @@ class LoanWorkflowError(Exception):
 
 
 def utc_now() -> datetime:
+    """Current time in UTC (timezone-aware)."""
     return datetime.now(timezone.utc)
 
 
@@ -42,6 +43,7 @@ def is_lock_timeout(exc: DBAPIError) -> bool:
 
 
 def copy_busy() -> LoanWorkflowError:
+    """The 409 error for a copy whose row lock isn't free."""
     return LoanWorkflowError(409, "Someone else is working on this copy right now; try again.")
 
 
@@ -71,6 +73,7 @@ def lock_copy_by_barcode(session: Session, barcode: str) -> PhysicalCopy:
 
 
 def find_open_loan(session: Session, physical_copy: PhysicalCopy) -> Loan | None:
+    """The copy's loan that hasn't been returned yet, or None."""
     return session.scalar(
         select(Loan).where(
             Loan.copy_id == physical_copy.id,

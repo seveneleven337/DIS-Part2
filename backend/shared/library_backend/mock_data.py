@@ -113,6 +113,8 @@ LANGUAGES = (("en", 0.78), ("fi", 0.17), ("sv", 0.05))
 
 @dataclass(frozen=True)
 class MockUser:
+    """A user in the mock data plan."""
+
     id: UUID
     email: str
     role: str
@@ -154,10 +156,12 @@ def users() -> tuple[MockUser, ...]:
 
 
 def active_students() -> list[MockUser]:
+    """Students who aren't blocked (the ones who get loans)."""
     return [u for u in users() if u.role == "student" and u.is_active]
 
 
 def demo_student() -> MockUser:
+    """The student1@unilib.test account."""
     return next(u for u in users() if u.email == DEMO_STUDENT)
 
 
@@ -166,6 +170,8 @@ def demo_student() -> MockUser:
 
 @dataclass(frozen=True)
 class MockBook:
+    """A book in the mock data plan."""
+
     id: UUID
     isbn: str
     title: str
@@ -187,6 +193,7 @@ def isbn13(n: int) -> str:
 
 @lru_cache(maxsize=1)
 def books() -> tuple[MockBook, ...]:
+    """All mock books, in id order of creation."""
     rng = _rng("books")
     languages, weights = zip(*LANGUAGES)
     result = []
@@ -233,6 +240,8 @@ def books() -> tuple[MockBook, ...]:
 
 @dataclass(frozen=True)
 class MockCopy:
+    """A physical copy in the mock data plan."""
+
     id: UUID
     campus_id: str
     book_id: UUID
@@ -244,6 +253,8 @@ class MockCopy:
 
 @dataclass(frozen=True)
 class MockLoan:
+    """A loan in the mock data plan (returned_at None = still open)."""
+
     id: UUID
     campus_id: str
     copy_id: UUID
@@ -256,6 +267,8 @@ class MockLoan:
 
 @dataclass(frozen=True)
 class CampusData:
+    """Everything one campus owns in the mock data plan."""
+
     copies: tuple[MockCopy, ...]
     loans: tuple[MockLoan, ...]
 

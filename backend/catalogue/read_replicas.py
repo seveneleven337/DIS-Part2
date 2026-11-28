@@ -28,15 +28,20 @@ PRIMARY = "primary"
 
 @dataclass(frozen=True)
 class ReadReplica:
+    """A replica's name (its host) and session factory."""
+
     name: str
     session_factory: sessionmaker[Session]
 
 
 def replica_name(engine: Engine) -> str:
+    """Host name of an engine's database, used in X-Catalogue-Source."""
     return make_url(engine.url).host or str(engine.url)
 
 
 class ReadRouter:
+    """Hands out read sessions round-robin over the replicas."""
+
     def __init__(self, replicas: list[ReadReplica]) -> None:
         self._replicas = replicas
         self._next = 0
@@ -44,6 +49,7 @@ class ReadRouter:
 
     @classmethod
     def from_engines(cls, engines: list[Engine]) -> "ReadRouter":
+        """Build a router from replica engines."""
         return cls(
             [
                 ReadReplica(replica_name(engine), create_session_factory(engine))

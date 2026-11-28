@@ -35,6 +35,8 @@ MAX_ERROR_LENGTH = 1000
 
 
 class PeerSender(Protocol):
+    """The peer calls the worker makes (PeerCampusClient or a test fake)."""
+
     def send_event(self, campus_id: str, payload: dict) -> None: ...
 
     def forward_return(self, campus_id: str, payload: dict) -> object: ...
@@ -42,6 +44,8 @@ class PeerSender(Protocol):
 
 @dataclass
 class RunReport:
+    """What one delivery pass did."""
+
     sent: int = 0
     failed: int = 0
     deferred: int = 0

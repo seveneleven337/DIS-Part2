@@ -17,6 +17,8 @@ class ServiceUnavailableError(RuntimeError):
 
 @dataclass(frozen=True)
 class JsonResponse:
+    """HTTP status and decoded JSON body of a service call."""
+
     status: int
     body: Any
 

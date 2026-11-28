@@ -11,6 +11,7 @@ from pydantic import (
 
 
 def normalize_isbn(value: str | None) -> str | None:
+    """Strip spaces and hyphens and upper-case an ISBN; check its length and characters."""
     if value is None:
         return None
 
@@ -32,6 +33,8 @@ def normalize_isbn(value: str | None) -> str | None:
 
 
 class BookCreate(BaseModel):
+    """Body of POST /books."""
+
     model_config = ConfigDict(extra="forbid")
 
     isbn: str | None = Field(default=None, max_length=32)
@@ -80,6 +83,8 @@ class BookCreate(BaseModel):
 
 
 class BookUpdate(BaseModel):
+    """Body of PATCH /books/{id}; only the fields sent change."""
+
     model_config = ConfigDict(extra="forbid")
 
     isbn: str | None = Field(default=None, max_length=32)
@@ -144,6 +149,8 @@ class BookUpdate(BaseModel):
 
 
 class BookResponse(BaseModel):
+    """A book as the API returns it."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -161,6 +168,8 @@ class BookResponse(BaseModel):
 
 
 class BookListResponse(BaseModel):
+    """One page of search results."""
+
     items: list[BookResponse]
     total: int
     page: int

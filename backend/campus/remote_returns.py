@@ -18,6 +18,8 @@ ForwardOutcome = Literal["delivered", "failed", "rejected"]
 
 
 class ReturnForwarder(Protocol):
+    """Anything that can forward a return to the owning campus."""
+
     def forward_return(self, campus_id: str, payload: dict) -> object: ...
 
 
@@ -25,6 +27,7 @@ def forwarded_return_payload(
     pending: PendingReturn,
     receiving_campus: str,
 ) -> dict:
+    """Body of POST /internal/returns for a pending return."""
     return {
         "request_id": str(pending.request_id),
         "barcode": pending.barcode,

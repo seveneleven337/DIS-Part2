@@ -16,6 +16,7 @@ class CatalogueSettings(Settings):
 
     @property
     def read_database_urls(self) -> list[str]:
+        """CATALOGUE_READ_DATABASE_URLS split into a list."""
         if self.catalogue_read_database_urls is None:
             return []
 
@@ -28,4 +29,5 @@ class CatalogueSettings(Settings):
 
 @lru_cache(maxsize=1)
 def get_catalogue_settings() -> CatalogueSettings:
+    """Catalogue settings from the environment (cached)."""
     return CatalogueSettings()

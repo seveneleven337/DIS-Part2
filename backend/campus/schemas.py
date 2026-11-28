@@ -23,6 +23,8 @@ def _normalize_optional_text(value: str | None) -> str | None:
 
 
 class CopyResponse(BaseModel):
+    """A physical copy as the API returns it."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -36,6 +38,8 @@ class CopyResponse(BaseModel):
 
 
 class CopyListResponse(BaseModel):
+    """One page of copies."""
+
     items: list[CopyResponse]
     total: int
     page: int
@@ -44,6 +48,8 @@ class CopyListResponse(BaseModel):
 
 
 class CopyCreate(BaseModel):
+    """Body of POST /copies. The barcode is generated when left out."""
+
     model_config = ConfigDict(extra="forbid")
 
     catalogue_book_id: UUID
@@ -73,6 +79,8 @@ class CopyCreate(BaseModel):
 
 
 class CopyUpdate(BaseModel):
+    """Body of PATCH /copies/{id}: status and/or shelf location."""
+
     model_config = ConfigDict(extra="forbid")
 
     status: CopyStatus | None = None
@@ -108,6 +116,8 @@ class CopyUpdate(BaseModel):
 
 
 class BorrowRequest(BaseModel):
+    """Body of POST /loans: which copy, to whom."""
+
     model_config = ConfigDict(extra="forbid")
 
     barcode: str = Field(min_length=1, max_length=64)
@@ -120,6 +130,8 @@ class BorrowRequest(BaseModel):
 
 
 class ReturnRequest(BaseModel):
+    """Body of POST /returns: the barcode of the copy handed in."""
+
     model_config = ConfigDict(extra="forbid")
 
     barcode: str = Field(min_length=1, max_length=64)
@@ -131,6 +143,8 @@ class ReturnRequest(BaseModel):
 
 
 class LoanResponse(BaseModel):
+    """A loan with the copy's barcode and book id."""
+
     id: UUID
     user_id: UUID
     copy_id: UUID
@@ -144,6 +158,7 @@ class LoanResponse(BaseModel):
 
     @classmethod
     def from_loan(cls, loan: Loan) -> "LoanResponse":
+        """Build the response from a Loan with its copy loaded."""
         return cls(
             id=loan.id,
             user_id=loan.user_id,
@@ -159,6 +174,8 @@ class LoanResponse(BaseModel):
 
 
 class LoanListResponse(BaseModel):
+    """One page of loans."""
+
     items: list[LoanResponse]
     total: int
     page: int
@@ -183,6 +200,8 @@ class AvailabilityChangedEvent(BaseModel):
 
 
 class EventReceipt(BaseModel):
+    """Answer to POST /internal/events: applied, duplicate or stale."""
+
     event_id: UUID
     result: Literal["applied", "stale", "duplicate"]
 
@@ -216,11 +235,15 @@ class ForwardedReturn(BaseModel):
 
 
 class ForwardedReturnReceipt(BaseModel):
+    """Answer to POST /internal/returns: applied or duplicate."""
+
     request_id: UUID
     result: Literal["applied", "duplicate"]
 
 
 class CopyAvailability(BaseModel):
+    """One copy in an availability answer."""
+
     copy_id: UUID
     barcode: str
     status: str
@@ -228,6 +251,8 @@ class CopyAvailability(BaseModel):
 
 
 class CampusAvailability(BaseModel):
+    """Availability of a book at one campus."""
+
     campus_id: CampusId
     # True only for this campus's own copies; other campuses' entries are
     # an eventually consistent hint from their events.
@@ -239,6 +264,8 @@ class CampusAvailability(BaseModel):
 
 
 class AvailabilityResponse(BaseModel):
+    """Availability of a book at all three campuses."""
+
     catalogue_book_id: UUID
     campus_id: CampusId
     campuses: list[CampusAvailability]
@@ -262,6 +289,8 @@ class TransferRequest(BaseModel):
 
 
 class TransferResponse(BaseModel):
+    """A copy transfer and its 2PC state."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -286,16 +315,22 @@ class TransferPrepareRequest(BaseModel):
 
 
 class TransferVote(BaseModel):
+    """Destination's yes vote: the barcode and id the copy gets there."""
+
     transfer_id: UUID
     barcode: str
     copy_id: UUID
 
 
 class TransferOutcome(BaseModel):
+    """Destination's answer to commit or rollback."""
+
     transfer_id: UUID
     result: str
 
 
 class TransferStatus(BaseModel):
+    """Owner's decision about a transfer, for a destination's recovery."""
+
     transfer_id: UUID
     state: str
