@@ -200,6 +200,11 @@ services:
       POSTGRES_DB: ${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
       POSTGRES_USER: ${CAMPUS_A_DB_USER:?Set CAMPUS_A_DB_USER}
       POSTGRES_PASSWORD: ${CAMPUS_A_DB_PASSWORD:?Set CAMPUS_A_DB_PASSWORD}
+    # Prepared transactions are used for 2PC copy transfers between campuses.
+    command:
+      - postgres
+      - -c
+      - max_prepared_transactions=20
     volumes:
       - campus_a_data:/var/lib/postgresql/data
     networks:
@@ -216,6 +221,11 @@ services:
       POSTGRES_DB: ${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
       POSTGRES_USER: ${CAMPUS_B_DB_USER:?Set CAMPUS_B_DB_USER}
       POSTGRES_PASSWORD: ${CAMPUS_B_DB_PASSWORD:?Set CAMPUS_B_DB_PASSWORD}
+    # Prepared transactions are used for 2PC copy transfers between campuses.
+    command:
+      - postgres
+      - -c
+      - max_prepared_transactions=20
     volumes:
       - campus_b_data:/var/lib/postgresql/data
     networks:
@@ -232,6 +242,11 @@ services:
       POSTGRES_DB: ${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
       POSTGRES_USER: ${CAMPUS_C_DB_USER:?Set CAMPUS_C_DB_USER}
       POSTGRES_PASSWORD: ${CAMPUS_C_DB_PASSWORD:?Set CAMPUS_C_DB_PASSWORD}
+    # Prepared transactions are used for 2PC copy transfers between campuses.
+    command:
+      - postgres
+      - -c
+      - max_prepared_transactions=20
     volumes:
       - campus_c_data:/var/lib/postgresql/data
     networks:
