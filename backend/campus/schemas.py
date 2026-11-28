@@ -116,6 +116,17 @@ class BorrowRequest(BaseModel):
         return normalize_barcode(value)
 
 
+class ReturnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    barcode: str = Field(min_length=1, max_length=64)
+
+    @field_validator("barcode")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return normalize_barcode(value)
+
+
 class LoanResponse(BaseModel):
     id: UUID
     user_id: UUID

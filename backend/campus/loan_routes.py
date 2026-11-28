@@ -1,7 +1,6 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,15 +22,21 @@ from backend.campus.dependencies import (
     get_campus_settings_from_request,
     require_campus_staff,
 )
-from backend.campus.models import CopyStatus, Loan, LoanStatus, PhysicalCopy
-from backend.campus.schemas import BorrowRequest, LoanResponse
+from backend.campus.models import CopyStatus, Loan, LoanStatus
+from backend.campus.schemas import BorrowRequest, LoanResponse, ReturnRequest
+from backend.campus.services import (
+    LoanWorkflowError,
+    close_open_loan,
+    lock_copy_by_barcode,
+    utc_now,
+)
 
 
 loan_router = APIRouter()
 
 
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+def _workflow_http_error(exc: LoanWorkflowError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
 
 def _copy_already_loaned() -> HTTPException:
@@ -96,18 +101,11 @@ def borrow_copy(
         )
 
     # 2. Borrow transaction: lock the copy row, check, insert, update.
-    physical_copy = session.scalar(
-        select(PhysicalCopy)
-        .where(PhysicalCopy.barcode == payload.barcode)
-        .with_for_update()
-    )
-
-    if physical_copy is None:
+    try:
+        physical_copy = lock_copy_by_barcode(session, payload.barcode)
+    except LoanWorkflowError as exc:
         session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Copy not found.",
-        )
+        raise _workflow_http_error(exc) from None
 
     if physical_copy.status == CopyStatus.LOANED:
         session.rollback()
@@ -138,5 +136,45 @@ def borrow_copy(
         # The partial unique index caught a concurrent open loan.
         session.rollback()
         raise _copy_already_loaned() from None
+
+    return LoanResponse.from_loan(loan)
+
+
+@loan_router.post("/returns", response_model=LoanResponse)
+def return_copy(
+    payload: ReturnRequest,
+    _: TokenPrincipal = Depends(require_campus_staff(Permission.LOANS_MANAGE)),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
+    session: Session = Depends(get_db_session),
+) -> LoanResponse:
+    """Take back a copy handed in at this campus."""
+    owner = owning_campus_of(payload.barcode)
+
+    if owner is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Copy not found.",
+        )
+
+    if owner != settings.campus_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Copy belongs to campus {owner}.",
+        )
+
+    try:
+        physical_copy = lock_copy_by_barcode(session, payload.barcode)
+        loan = close_open_loan(
+            session,
+            physical_copy,
+            returned_at=utc_now(),
+            returned_at_campus=settings.campus_id,
+            copy_status_after=CopyStatus.AVAILABLE,
+        )
+    except LoanWorkflowError as exc:
+        session.rollback()
+        raise _workflow_http_error(exc) from None
+
+    session.commit()
 
     return LoanResponse.from_loan(loan)
