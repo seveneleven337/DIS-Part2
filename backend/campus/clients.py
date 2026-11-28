@@ -1,6 +1,9 @@
+from typing import Any
 from uuid import UUID
 
 from fastapi import Request
+
+from library_backend.security.service_tokens import create_service_token
 
 from backend.campus.config import CampusSettings
 from backend.campus.http_client import ServiceUnavailableError, send_json
@@ -68,3 +71,44 @@ def get_users_client(request: Request) -> UsersClient:
         settings.users_api_url,
         timeout=settings.http_timeout_seconds,
     )
+
+
+class PeerUnavailableError(RuntimeError):
+    """A peer campus did not accept the request; try again later."""
+
+
+class PeerCampusClient:
+    """Calls other campuses' internal endpoints with a service token."""
+
+    def __init__(self, settings: CampusSettings) -> None:
+        self._settings = settings
+        self._urls = settings.peer_urls
+
+    def _post(self, campus_id: str, path: str, payload: Any) -> Any:
+        base_url = self._urls.get(campus_id)
+
+        if base_url is None:
+            raise PeerUnavailableError(f"No URL configured for campus {campus_id}.")
+
+        token = create_service_token(self._settings.campus_id, self._settings)
+
+        try:
+            response = send_json(
+                "POST",
+                f"{base_url}{path}",
+                payload=payload,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=self._settings.http_timeout_seconds,
+            )
+        except ServiceUnavailableError as exc:
+            raise PeerUnavailableError(str(exc)) from None
+
+        if response.status != 200:
+            raise PeerUnavailableError(
+                f"Campus {campus_id} answered {response.status}: {response.body}"
+            )
+
+        return response.body
+
+    def send_event(self, campus_id: str, payload: dict[str, Any]) -> None:
+        self._post(campus_id, "/api/campus/internal/events", payload)
