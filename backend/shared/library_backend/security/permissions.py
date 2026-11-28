@@ -5,6 +5,8 @@ class Role(StrEnum):
     ADMIN = "admin"
     LIBRARIAN = "librarian"
     STUDENT = "student"
+    # Other backend services (campus APIs and workers), never people.
+    SERVICE = "service"
 
 
 class Permission(StrEnum):
@@ -17,6 +19,7 @@ class Permission(StrEnum):
     LOANS_READ = "loans:read"
     LOANS_MANAGE = "loans:manage"
     LOANS_BORROW = "loans:borrow"
+    INTERNAL_SYNC = "internal:sync"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
@@ -40,6 +43,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.LOANS_BORROW,
         }
     ),
+    Role.SERVICE: frozenset({Permission.INTERNAL_SYNC}),
 }
 
 

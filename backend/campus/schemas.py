@@ -1,7 +1,10 @@
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from library_backend.campuses import CampusId
 
 from backend.campus.barcodes import BARCODE_PATTERN, normalize_barcode
 from backend.campus.models import CopyStatus, Loan, LoanStatus
@@ -161,3 +164,24 @@ class LoanListResponse(BaseModel):
     page: int
     page_size: int
     pages: int
+
+
+class AvailabilityChangedEvent(BaseModel):
+    """Body of POST /internal/events; mirrors the outbox payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    event_type: Literal["AVAILABILITY_CHANGED"]
+    source_campus: CampusId
+    copy_id: UUID
+    catalogue_book_id: UUID
+    barcode: str = Field(min_length=1, max_length=64)
+    status: str = Field(min_length=1, max_length=32)
+    version: int = Field(ge=1)
+    occurred_at: datetime
+
+
+class EventReceipt(BaseModel):
+    event_id: UUID
+    result: Literal["applied", "stale", "duplicate"]

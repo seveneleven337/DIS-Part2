@@ -21,6 +21,7 @@ from backend.campus.models import (
     OutboxEvent,
     PhysicalCopy,
 )
+from library_backend.security.service_tokens import create_service_token
 from library_backend.security.tokens import create_access_token
 
 
@@ -151,3 +152,10 @@ def outbox_rows(client: TestClient) -> list[OutboxEvent]:
         return list(
             session.scalars(select(OutboxEvent).order_by(OutboxEvent.id))
         )
+
+
+def service_headers(client: TestClient, campus: str) -> dict[str, str]:
+    """Headers a peer campus service would send."""
+    token = create_service_token(campus, client.app.state.settings)
+
+    return {"Authorization": f"Bearer {token}"}

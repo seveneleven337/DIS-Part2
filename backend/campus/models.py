@@ -337,3 +337,61 @@ class InboxEvent(CampusBase):
         nullable=False,
         server_default=func.now(),
     )
+
+
+class RemoteAvailability(CampusBase):
+    """What this campus last heard about a copy owned by another campus.
+
+    Eventually consistent and only a hint; the owner is authoritative.
+    """
+
+    __tablename__ = "remote_availability"
+
+    __table_args__ = (
+        Index(
+            "ix_remote_availability_catalogue_book",
+            "catalogue_book_id",
+        ),
+        CheckConstraint(
+            "campus_id IN ('A', 'B', 'C')",
+            name="ck_remote_availability_campus_valid",
+        ),
+    )
+
+    campus_id: Mapped[str] = mapped_column(
+        String(1),
+        primary_key=True,
+    )
+
+    copy_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+    )
+
+    catalogue_book_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=False,
+    )
+
+    barcode: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    # Plain text, not an enum: a peer may know statuses this one does not.
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

@@ -20,6 +20,7 @@ from backend.campus.dependencies import (
     require_campus_staff,
 )
 from backend.campus.events import record_availability_change
+from backend.campus.internal_routes import internal_router
 from backend.campus.loan_routes import loan_router
 from backend.campus.models import CopyStatus, PhysicalCopy
 from backend.campus.schemas import (
@@ -32,6 +33,7 @@ from backend.campus.schemas import (
 
 router = APIRouter(prefix="/api/campus", tags=["Campus"])
 router.include_router(loan_router)
+router.include_router(internal_router)
 
 
 @router.get("/info")
