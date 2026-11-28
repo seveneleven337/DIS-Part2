@@ -6,6 +6,7 @@ These functions work inside the caller's transaction and never commit.
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from backend.campus.models import CopyStatus, Loan, LoanStatus, PhysicalCopy
@@ -32,13 +33,36 @@ def as_utc(value: datetime) -> datetime:
     return value
 
 
+LOCK_NOT_AVAILABLE = "55P03"  # Postgres SQLSTATE for lock_timeout
+
+
+def is_lock_timeout(exc: DBAPIError) -> bool:
+    """True when Postgres gave up waiting for a row lock."""
+    return getattr(exc.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE
+
+
+def copy_busy() -> LoanWorkflowError:
+    return LoanWorkflowError(409, "Someone else is working on this copy right now; try again.")
+
+
 def lock_copy_by_barcode(session: Session, barcode: str) -> PhysicalCopy:
-    """Load a copy with ``SELECT ... FOR UPDATE`` or raise 404."""
-    physical_copy = session.scalar(
-        select(PhysicalCopy)
-        .where(PhysicalCopy.barcode == barcode)
-        .with_for_update()
-    )
+    """Load a copy with ``SELECT ... FOR UPDATE`` or raise 404.
+
+    Raises a 409 ``LoanWorkflowError`` if the lock isn't free within the
+    transaction's lock_timeout.
+    """
+    try:
+        physical_copy = session.scalar(
+            select(PhysicalCopy)
+            .where(PhysicalCopy.barcode == barcode)
+            .with_for_update()
+        )
+    except DBAPIError as exc:
+        if not is_lock_timeout(exc):
+            raise
+
+        session.rollback()
+        raise copy_busy() from None
 
     if physical_copy is None:
         raise LoanWorkflowError(404, "Copy not found.")

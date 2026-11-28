@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from library_backend.database import get_db_session
@@ -27,6 +27,7 @@ from backend.campus.transfer_routes import (
     transfer_router,
 )
 from backend.campus.models import CopyStatus, PhysicalCopy, RemoteAvailability
+from backend.campus.services import copy_busy, is_lock_timeout
 from backend.campus.schemas import (
     AvailabilityResponse,
     CampusAvailability,
@@ -187,7 +188,15 @@ def update_copy(
     session: Session = Depends(get_db_session),
 ) -> PhysicalCopy:
     """Change a copy's status or shelf location."""
-    physical_copy = session.get(PhysicalCopy, copy_id, with_for_update=True)
+    try:
+        physical_copy = session.get(PhysicalCopy, copy_id, with_for_update=True)
+    except DBAPIError as exc:
+        if not is_lock_timeout(exc):
+            raise
+
+        session.rollback()
+        busy = copy_busy()
+        raise HTTPException(status_code=busy.status_code, detail=busy.detail) from None
 
     if physical_copy is None:
         raise HTTPException(

@@ -15,6 +15,7 @@ How it works:
   when no role was set. Only staff and system may write loans.
 - ``FORCE ROW LEVEL SECURITY`` makes the policy apply to the campus API
   role too, even though it owns the table.
+- The same hook sets ``lock_timeout`` for the transaction.
 
 SQLite (the unit tests) has no RLS, so the hook does nothing there.
 """
@@ -84,21 +85,30 @@ def apply_row_level_security(engine: Engine) -> None:
             connection.execute(text(_POLICY_SQL))
 
 
+# Every campus transaction gives up on a row lock after this long instead
+# of waiting forever (e.g. behind a transfer that is stuck prepared).
+# Part 1, 7.3. Transfers lower it further for themselves.
+LOCK_TIMEOUT = "3s"
+
+
 def _set_transaction_role(session: Session, _transaction, connection) -> None:
     if connection.dialect.name != "postgresql":
         return
 
     role = session.info.get(DB_ROLE)
 
-    if role is None:
-        return  # nothing set: the policy shows no loans
-
+    # Without a role nothing is set, and the policy shows no loans.
     connection.execute(
         text(
-            "SELECT set_config('app.db_role', :role, true), "
+            "SELECT set_config('lock_timeout', :lock_timeout, true), "
+            "set_config('app.db_role', :role, true), "
             "set_config('app.user_id', :user_id, true)"
         ),
-        {"role": role, "user_id": str(session.info.get(DB_USER_ID) or "")},
+        {
+            "lock_timeout": LOCK_TIMEOUT,
+            "role": role or "",
+            "user_id": str(session.info.get(DB_USER_ID) or "") if role else "",
+        },
     )
 
 

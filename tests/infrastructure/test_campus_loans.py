@@ -227,3 +227,39 @@ def test_return_at_another_campus_closes_the_owner_loan(
         ).fetchone()[0]
 
     assert returned_at_campus == "B"
+
+
+def test_borrow_gives_up_on_a_locked_copy_instead_of_hanging(librarian_a, student_id):
+    import threading
+
+    copy = create_copy(librarian_a)
+    locked, release = threading.Event(), threading.Event()
+
+    def hold_lock():
+        with connect_database("CAMPUS_A", "campus-a-db") as connection:
+            connection.autocommit = False
+            connection.execute(
+                "SELECT id FROM physical_copies WHERE id = %s FOR UPDATE", (copy["id"],)
+            )
+            locked.set()
+            release.wait(timeout=20)
+            connection.rollback()
+
+    holder = threading.Thread(target=hold_lock)
+    holder.start()
+    assert locked.wait(timeout=10)
+
+    try:
+        started = time.monotonic()
+        status, body = borrow(librarian_a, copy["barcode"], student_id)
+        waited = time.monotonic() - started
+    finally:
+        release.set()
+        holder.join()
+
+    assert status == 409, body
+    assert 2 < waited < 10
+    assert open_loans_for(copy["id"]) == 0
+
+    status, _ = borrow(librarian_a, copy["barcode"], student_id)
+    assert status == 201
