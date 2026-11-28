@@ -1,7 +1,8 @@
-from uuid import UUID
+from math import ceil
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,10 +14,12 @@ from library_backend.security.dependencies import (
 from library_backend.security.passwords import hash_password, verify_password
 from library_backend.security.permissions import Permission
 from library_backend.security.tokens import create_access_token
-from library_backend.users.models import User
+from library_backend.users.models import AuditLog, User
 from backend.users.schemas import (
     AdminUserCreate,
     AdminUserUpdate,
+    AuditEntry,
+    AuditPage,
     EligibilityResponse,
     LoginRequest,
     RegisterRequest,
@@ -179,7 +182,7 @@ def _commit_user(session: Session, user: User) -> User:
 )
 def admin_create_user(
     payload: AdminUserCreate,
-    _: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    admin: User = Depends(require_permission(Permission.USERS_MANAGE)),
     session: Session = Depends(get_db_session),
 ) -> User:
     """Create an account with any person role, e.g. a campus librarian."""
@@ -190,6 +193,7 @@ def admin_create_user(
         )
 
     user = User(
+        id=uuid4(),
         email=payload.email,
         password_hash=hash_password(payload.password),
         role=payload.role,
@@ -197,6 +201,14 @@ def admin_create_user(
         is_active=True,
     )
     session.add(user)
+    session.add(
+        AuditLog(
+            actor_id=admin.id,
+            action="USER_CREATED",
+            target_user_id=user.id,
+            details={"email": user.email, "role": user.role, "campus_id": user.campus_id},
+        )
+    )
 
     return _commit_user(session, user)
 
@@ -231,6 +243,12 @@ def admin_update_user(
             detail="Admins can't deactivate or demote themselves.",
         )
 
+    diff = {
+        field: [getattr(user, field), value]
+        for field, value in changes.items()
+        if getattr(user, field) != value
+    }
+
     for field, value in changes.items():
         setattr(user, field, value)
 
@@ -241,4 +259,57 @@ def admin_update_user(
             detail="A librarian needs a campus_id.",
         )
 
+    if diff:
+        session.add(
+            AuditLog(
+                actor_id=admin.id,
+                action=_update_action(diff),
+                target_user_id=user.id,
+                details=diff,
+            )
+        )
+
     return _commit_user(session, user)
+
+
+def _update_action(diff: dict) -> str:
+    """Name the change the way an admin would look for it in the log."""
+    if "is_active" in diff:
+        return "USER_UNBLOCKED" if diff["is_active"][1] else "USER_BLOCKED"
+
+    if "role" in diff:
+        return "ROLE_CHANGED"
+
+    return "USER_UPDATED"
+
+
+@admin_router.get("/audit", response_model=AuditPage)
+def list_audit_log(
+    user_id: UUID | None = Query(default=None, description="Only entries about this user."),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    _: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> AuditPage:
+    """Newest audit entries first, optionally only those about one user."""
+    statement = select(AuditLog)
+
+    if user_id is not None:
+        statement = statement.where(AuditLog.target_user_id == user_id)
+
+    total = session.scalar(
+        select(func.count()).select_from(statement.subquery())
+    ) or 0
+    rows = session.scalars(
+        statement.order_by(AuditLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    return AuditPage(
+        items=[AuditEntry.model_validate(row) for row in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=ceil(total / page_size) if total else 0,
+    )

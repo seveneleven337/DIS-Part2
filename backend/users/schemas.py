@@ -89,3 +89,22 @@ class TokenResponse(BaseModel):
 class EligibilityResponse(BaseModel):
     user_id: UUID
     active: bool
+
+
+class AuditEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    actor_id: UUID | None
+    action: str
+    target_user_id: UUID | None
+    details: dict
+    at: datetime
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEntry]
+    total: int
+    page: int
+    page_size: int
+    pages: int

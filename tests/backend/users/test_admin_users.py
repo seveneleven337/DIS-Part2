@@ -205,3 +205,80 @@ def test_create_admin_command_creates_and_promotes(client):
             create_or_promote_admin(session, "nobody@example.com", None)
 
         assert session.query(User).filter_by(email="nobody@example.com").count() == 0
+
+
+def audit(client, admin, **params):
+    response = client.get("/api/admin/audit", params=params, headers=bearer(client, admin))
+    assert response.status_code == 200
+
+    return response.json()["items"]
+
+
+def test_creating_a_user_is_audited(client, admin):
+    created = create(client, admin, role="librarian", campus_id="A").json()
+
+    [entry] = audit(client, admin)
+
+    assert entry["action"] == "USER_CREATED"
+    assert entry["actor_id"] == str(admin.id)
+    assert entry["target_user_id"] == created["id"]
+    assert entry["details"] == {"email": "new@example.com", "role": "librarian", "campus_id": "A"}
+    assert "password" not in str(entry)
+
+
+def test_blocking_and_unblocking_are_audited_with_the_change(client, admin):
+    student = add_user(client, "s@example.com")
+    url = f"/api/admin/users/{student.id}"
+
+    client.patch(url, json={"is_active": False}, headers=bearer(client, admin))
+    client.patch(url, json={"is_active": True}, headers=bearer(client, admin))
+    client.patch(url, json={"role": "librarian", "campus_id": "B"}, headers=bearer(client, admin))
+
+    entries = audit(client, admin, user_id=str(student.id))
+
+    assert [e["action"] for e in entries] == ["ROLE_CHANGED", "USER_UNBLOCKED", "USER_BLOCKED"]
+    assert entries[2]["details"] == {"is_active": [True, False]}
+    assert entries[0]["details"] == {"role": ["student", "librarian"], "campus_id": [None, "B"]}
+
+
+def test_patch_that_changes_nothing_writes_no_audit_row(client, admin):
+    student = add_user(client, "s@example.com")
+
+    client.patch(
+        f"/api/admin/users/{student.id}",
+        json={"is_active": True},
+        headers=bearer(client, admin),
+    )
+
+    assert audit(client, admin) == []
+
+
+def test_refused_change_writes_no_audit_row(client, admin):
+    student = add_user(client, "s@example.com")
+
+    response = client.patch(
+        f"/api/admin/users/{student.id}",
+        json={"role": "librarian"},
+        headers=bearer(client, admin),
+    )
+
+    assert response.status_code == 422
+    assert audit(client, admin) == []
+
+
+def test_audit_log_is_admin_only(client):
+    librarian = add_user(client, "lib@example.com", "librarian", "A")
+
+    response = client.get("/api/admin/audit", headers=bearer(client, librarian))
+
+    assert response.status_code == 403
+
+
+def test_create_admin_command_is_audited_without_actor(client, admin):
+    with Session(client.app.state.engine) as session:
+        create_or_promote_admin(session, "root@example.com", PASSWORD)
+
+    [entry] = audit(client, admin)
+
+    assert entry["action"] == "ADMIN_CREATED"
+    assert entry["actor_id"] is None

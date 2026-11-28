@@ -11,6 +11,7 @@ import argparse
 import getpass
 import os
 import sys
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 from library_backend.config import get_settings
 from library_backend.database import create_database_engine
 from library_backend.security.passwords import hash_password
-from library_backend.users.models import Base, User
+from library_backend.users.models import AuditLog, Base, User
 from backend.users.schemas import RegisterRequest
 
 
@@ -31,15 +32,21 @@ def create_or_promote_admin(session: Session, email: str, password: str | None) 
             raise ValueError("A password is needed to create a new account.")
 
         user = User(
+            id=uuid4(),
             email=email,
             password_hash=hash_password(password),
             role="admin",
             is_active=True,
         )
         session.add(user)
+        action = "ADMIN_CREATED"
     else:
+        action = "ADMIN_PROMOTED"
         user.role = "admin"
         user.is_active = True
+
+    # actor_id stays empty: this came from the command line, not an account.
+    session.add(AuditLog(action=action, target_user_id=user.id, details={"email": email}))
 
     session.commit()
     session.refresh(user)
