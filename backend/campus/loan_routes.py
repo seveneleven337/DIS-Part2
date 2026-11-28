@@ -1,12 +1,18 @@
 from datetime import timedelta
+from math import ceil
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from library_backend.database import get_db_session
 from library_backend.security.permissions import Permission
-from library_backend.security.token_dependencies import TokenPrincipal
+from library_backend.security.token_dependencies import (
+    TokenPrincipal,
+    require_token_permission,
+)
 
 from backend.campus.barcodes import owning_campus_of
 from backend.campus.clients import (
@@ -23,7 +29,12 @@ from backend.campus.dependencies import (
     require_campus_staff,
 )
 from backend.campus.models import CopyStatus, Loan, LoanStatus
-from backend.campus.schemas import BorrowRequest, LoanResponse, ReturnRequest
+from backend.campus.schemas import (
+    BorrowRequest,
+    LoanListResponse,
+    LoanResponse,
+    ReturnRequest,
+)
 from backend.campus.services import (
     LoanWorkflowError,
     close_open_loan,
@@ -178,3 +189,68 @@ def return_copy(
     session.commit()
 
     return LoanResponse.from_loan(loan)
+
+
+def _paginate_loans(
+    session: Session,
+    statement: Select,
+    page: int,
+    page_size: int,
+) -> LoanListResponse:
+    total = session.scalar(
+        select(func.count()).select_from(statement.order_by(None).subquery())
+    ) or 0
+
+    loans = session.scalars(
+        statement.order_by(Loan.loaned_at.desc(), Loan.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).unique().all()
+
+    return LoanListResponse(
+        items=[LoanResponse.from_loan(loan) for loan in loans],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=ceil(total / page_size) if total else 0,
+    )
+
+
+@loan_router.get("/loans/me", response_model=LoanListResponse)
+def list_my_loans(
+    loan_status: LoanStatus | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    principal: TokenPrincipal = Depends(
+        require_token_permission(Permission.LOANS_READ)
+    ),
+    session: Session = Depends(get_db_session),
+) -> LoanListResponse:
+    """List the caller's own loans of copies owned by this campus."""
+    statement = select(Loan).where(Loan.user_id == principal.user_id)
+
+    if loan_status is not None:
+        statement = statement.where(Loan.status == loan_status)
+
+    return _paginate_loans(session, statement, page, page_size)
+
+
+@loan_router.get("/loans", response_model=LoanListResponse)
+def list_loans(
+    user_id: UUID | None = Query(default=None),
+    loan_status: LoanStatus | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: TokenPrincipal = Depends(require_campus_staff(Permission.LOANS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> LoanListResponse:
+    """List loans of this campus's copies (staff only)."""
+    statement = select(Loan)
+
+    if user_id is not None:
+        statement = statement.where(Loan.user_id == user_id)
+
+    if loan_status is not None:
+        statement = statement.where(Loan.status == loan_status)
+
+    return _paginate_loans(session, statement, page, page_size)

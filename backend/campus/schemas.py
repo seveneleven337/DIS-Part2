@@ -153,3 +153,11 @@ class LoanResponse(BaseModel):
             returned_at_campus=loan.returned_at_campus,
             status=loan.status,
         )
+
+
+class LoanListResponse(BaseModel):
+    items: list[LoanResponse]
+    total: int
+    page: int
+    page_size: int
+    pages: int
