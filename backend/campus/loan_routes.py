@@ -31,10 +31,20 @@ from backend.campus.dependencies import (
     require_campus_staff,
 )
 from backend.campus.events import record_availability_change
-from backend.campus.models import CopyStatus, Loan, LoanStatus, PendingReturn
+from backend.campus.models import (
+    CopyStatus,
+    CopyTransfer,
+    Loan,
+    LoanStatus,
+    OutboxEvent,
+    PendingReturn,
+    PhysicalCopy,
+    TransferState,
+)
 from backend.campus.remote_returns import forward_pending_return
 from backend.campus.schemas import (
     BorrowRequest,
+    CampusStats,
     LoanListResponse,
     LoanResponse,
     RemoteReturnResponse,
@@ -328,3 +338,52 @@ def list_loans(
         statement = statement.where(Loan.status == loan_status)
 
     return _paginate_loans(session, statement, page, page_size)
+
+
+@loan_router.get("/stats", response_model=CampusStats)
+def campus_stats(
+    _: TokenPrincipal = Depends(require_campus_staff(Permission.LOANS_MANAGE)),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
+    session: Session = Depends(get_db_session),
+) -> CampusStats:
+    """Copies and loans at this campus, plus what is still waiting to sync.
+
+    Output: counts only, no personal data. Staff of this campus or admins.
+    """
+
+    def count(statement) -> int:
+        return session.scalar(statement) or 0
+
+    by_status = {
+        CopyStatus(status_value).value: number
+        for status_value, number in session.execute(
+            select(PhysicalCopy.status, func.count()).group_by(PhysicalCopy.status)
+        ).all()
+    }
+    open_loans = select(func.count()).select_from(Loan).where(Loan.returned_at.is_(None))
+
+    return CampusStats(
+        campus_id=settings.campus_id,
+        copies_total=sum(by_status.values()),
+        copies_by_status=by_status,
+        loans_total=count(select(func.count()).select_from(Loan)),
+        loans_open=count(open_loans),
+        loans_overdue=count(open_loans.where(Loan.due_at < utc_now())),
+        returns_waiting_for_owner=count(
+            select(func.count())
+            .select_from(PendingReturn)
+            .where(PendingReturn.delivered_at.is_(None), PendingReturn.rejected_at.is_(None))
+        ),
+        events_not_yet_sent=count(
+            select(func.count()).select_from(OutboxEvent).where(OutboxEvent.sent_at.is_(None))
+        ),
+        transfers_open=count(
+            select(func.count())
+            .select_from(CopyTransfer)
+            .where(
+                CopyTransfer.state.in_(
+                    (TransferState.PREPARING, TransferState.COMMITTING, TransferState.ABORTING)
+                )
+            )
+        ),
+    )

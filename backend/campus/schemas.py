@@ -334,3 +334,17 @@ class TransferStatus(BaseModel):
 
     transfer_id: UUID
     state: str
+
+
+class CampusStats(BaseModel):
+    """Counts for the admin view (Part 1, Figure 4)."""
+
+    campus_id: CampusId
+    copies_total: int
+    copies_by_status: dict[str, int]
+    loans_total: int
+    loans_open: int
+    loans_overdue: int
+    returns_waiting_for_owner: int
+    events_not_yet_sent: int
+    transfers_open: int
