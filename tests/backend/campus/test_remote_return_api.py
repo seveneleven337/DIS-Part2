@@ -279,9 +279,15 @@ def test_internal_return_requires_service_token(campuses):
         json=forwarded(),
         headers=auth_headers(a, "librarian", campus="B"),
     )
+    admin = a.post(
+        "/api/campus/internal/returns",
+        json=forwarded(),
+        headers=auth_headers(a, "admin", campus="B"),
+    )
 
     assert no_token.status_code == 401
     assert librarian.status_code == 403
+    assert admin.status_code == 403
     assert the_loan(a).status == LoanStatus.ACTIVE
 
 

@@ -132,7 +132,7 @@ def test_requires_authentication(campus_client):
     assert campus_client.post(URL, json=make_event()).status_code == 401
 
 
-@pytest.mark.parametrize("role", ["student", "librarian"])
+@pytest.mark.parametrize("role", ["student", "librarian", "admin"])
 def test_people_cannot_call_internal_endpoint(campus_client, role):
     response = campus_client.post(
         URL,

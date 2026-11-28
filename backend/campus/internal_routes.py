@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from library_backend.database import get_db_session
-from library_backend.security.permissions import Permission
+from library_backend.security.permissions import Permission, Role
 from library_backend.security.token_dependencies import (
     TokenPrincipal,
     require_token_permission,
@@ -49,7 +49,17 @@ def require_peer_service(
     ),
     settings: CampusSettings = Depends(get_campus_settings_from_request),
 ) -> TokenPrincipal:
-    """Allow only service tokens issued for another campus."""
+    """Allow only service tokens issued for another campus.
+
+    Admins hold every permission, including internal:sync, so the role is
+    checked too: a person must never be able to post sync events.
+    """
+    if principal.role != Role.SERVICE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Internal endpoints are for campus services only.",
+        )
+
     if principal.campus is None or principal.campus == settings.campus_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
