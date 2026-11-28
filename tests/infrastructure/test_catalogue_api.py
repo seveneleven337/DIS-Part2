@@ -197,3 +197,54 @@ def test_catalogue_api_crud_and_replication():
         ).fetchone()
 
     assert deleted_book is None
+
+
+def catalogue_read_source(path, token):
+    from urllib.request import Request, urlopen
+
+    from conftest import gateway_url
+
+    request = Request(
+        gateway_url(path),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    with urlopen(request, timeout=10) as response:
+        return response.status, response.headers["X-Catalogue-Source"]
+
+
+def test_catalogue_reads_are_spread_over_the_replicas():
+    librarian_token = create_test_token("librarian")
+    student_token = create_test_token("student")
+    title = f"Read routing {uuid.uuid4().hex}"
+
+    status, book = api_request(
+        "/api/catalogue/books",
+        method="POST",
+        payload={"title": title},
+        token=librarian_token,
+    )
+    assert status == 201
+
+    for host in (
+        "catalogue-db-replica-a",
+        "catalogue-db-replica-b",
+        "catalogue-db-replica-c",
+    ):
+        wait_for_catalogue_replica(host, book["id"], title)
+
+    sources = set()
+
+    for _ in range(6):
+        status, source = catalogue_read_source(
+            f"/api/catalogue/books/{book['id']}",
+            student_token,
+        )
+        assert status == 200
+        sources.add(source)
+
+    assert sources == {
+        "catalogue-db-replica-a",
+        "catalogue-db-replica-b",
+        "catalogue-db-replica-c",
+    }

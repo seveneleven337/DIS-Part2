@@ -106,6 +106,8 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CATALOGUE_API_DB_USER:?Set CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD:?Set CATALOGUE_API_DB_PASSWORD}@catalogue-db-primary:5432/${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
+      # Read-only replicas; GET requests are spread over these.
+      CATALOGUE_READ_DATABASE_URLS: postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-a:5432/${CATALOGUE_DB_NAME},postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-b:5432/${CATALOGUE_DB_NAME},postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-c:5432/${CATALOGUE_DB_NAME}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
