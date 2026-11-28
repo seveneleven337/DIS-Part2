@@ -282,3 +282,63 @@ def test_create_admin_command_is_audited_without_actor(client, admin):
 
     assert entry["action"] == "ADMIN_CREATED"
     assert entry["actor_id"] is None
+
+
+def update_me(client, user, **body):
+    return client.patch("/api/auth/me", json=body, headers=bearer(client, user))
+
+
+def test_user_changes_own_email_with_current_password(client, admin):
+    student = add_user(client, "s@example.com")
+
+    response = update_me(client, student, current_password=PASSWORD, email="New@Example.com")
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "new@example.com"
+    [entry] = audit(client, admin, user_id=str(student.id))
+    assert entry["action"] == "PROFILE_UPDATED"
+    assert entry["details"] == {"changed": ["email"]}
+
+
+def test_user_changes_own_password_and_can_log_in_with_it(client):
+    student = add_user(client, "s@example.com")
+    new_password = "another-correct-horse-1"
+
+    assert update_me(client, student, current_password=PASSWORD, new_password=new_password).status_code == 200
+
+    old = client.post("/api/auth/login", json={"email": "s@example.com", "password": PASSWORD})
+    new = client.post("/api/auth/login", json={"email": "s@example.com", "password": new_password})
+
+    assert old.status_code == 401
+    assert new.status_code == 200
+
+
+def test_profile_change_needs_the_current_password(client):
+    student = add_user(client, "s@example.com")
+
+    response = update_me(client, student, current_password="wrong-password", email="x@example.com")
+
+    assert response.status_code == 403
+
+
+def test_profile_change_cannot_take_an_existing_email(client):
+    add_user(client, "taken@example.com")
+    student = add_user(client, "s@example.com")
+
+    response = update_me(client, student, current_password=PASSWORD, email="taken@example.com")
+
+    assert response.status_code == 409
+
+
+def test_profile_change_needs_something_to_change(client):
+    student = add_user(client, "s@example.com")
+
+    assert update_me(client, student, current_password=PASSWORD).status_code == 422
+
+
+def test_profile_cannot_change_role_or_campus(client):
+    student = add_user(client, "s@example.com")
+
+    response = update_me(client, student, current_password=PASSWORD, role="admin")
+
+    assert response.status_code == 422

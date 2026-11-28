@@ -56,6 +56,40 @@ class AdminUserUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class ProfileUpdate(BaseModel):
+    """Body of PATCH /api/auth/me: what a user may change about themselves.
+
+    The current password is always required, so a stolen token alone
+    can't take over the account.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    email: str | None = Field(default=None, min_length=5, max_length=320)
+    new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        normalized = value.strip().lower()
+
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
+            raise ValueError("A valid email address is required.")
+
+        return normalized
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> "ProfileUpdate":
+        if self.email is None and self.new_password is None:
+            raise ValueError("Send a new email, a new password, or both.")
+
+        return self
+
+
 class LoginRequest(BaseModel):
     """Body of POST /api/auth/login."""
 

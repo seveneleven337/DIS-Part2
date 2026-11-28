@@ -22,6 +22,7 @@ from backend.users.schemas import (
     AuditPage,
     EligibilityResponse,
     LoginRequest,
+    ProfileUpdate,
     RegisterRequest,
     TokenResponse,
     UserResponse,
@@ -123,6 +124,55 @@ def get_me(
 ) -> User:
     """Return the currently authenticated user."""
     return user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_me(
+    payload: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Change your own email and/or password (Part 1 scenario 1, "modify").
+
+    Input: the current password plus a new email and/or new password.
+    Output: the updated account. 403 if the current password is wrong,
+    409 if the email is taken. The change is written to the audit log
+    (field names only, never passwords) and reaches the standby before the
+    request returns, because the Users DB replicates synchronously.
+    """
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The current password is wrong.",
+        )
+
+    changed = []
+
+    if payload.email is not None and payload.email != user.email:
+        if session.scalar(select(User.id).where(User.email == payload.email)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists.",
+            )
+
+        user.email = payload.email
+        changed.append("email")
+
+    if payload.new_password is not None:
+        user.password_hash = hash_password(payload.new_password)
+        changed.append("password")
+
+    if changed:
+        session.add(
+            AuditLog(
+                actor_id=user.id,
+                action="PROFILE_UPDATED",
+                target_user_id=user.id,
+                details={"changed": changed},
+            )
+        )
+
+    return _commit_user(session, user)
 
 
 @router.get(
