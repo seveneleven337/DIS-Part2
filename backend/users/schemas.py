@@ -4,12 +4,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from library_backend.campuses import CampusId
+
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=5, max_length=320)
     password: str = Field(min_length=12, max_length=128)
+    campus_id: CampusId | None = None
 
     @field_validator("email")
     @classmethod
@@ -45,6 +48,7 @@ class UserResponse(BaseModel):
     id: UUID
     email: str
     role: str
+    campus_id: CampusId | None
     is_active: bool
     created_at: datetime
 

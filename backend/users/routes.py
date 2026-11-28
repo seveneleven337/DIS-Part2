@@ -55,6 +55,7 @@ def register(
         email=payload.email,
         password_hash=hash_password(payload.password),
         role="student",
+        campus_id=payload.campus_id,
         is_active=True,
     )
 
@@ -99,6 +100,7 @@ def login(
         subject=str(user.id),
         role=user.role,
         settings=request.app.state.settings,
+        campus=user.campus_id,
     )
 
     return TokenResponse(

@@ -121,3 +121,56 @@ def test_token_with_wrong_type_is_rejected(settings):
 
     with pytest.raises(InvalidTokenError):
         decode_access_token(token, settings)
+
+
+def test_token_without_campus_has_no_campus_claim(settings):
+    token = create_access_token(
+        subject="user-123",
+        role="student",
+        settings=settings,
+    )
+
+    payload = decode_access_token(token, settings)
+
+    assert "campus" not in payload
+
+
+def test_token_with_campus_contains_campus_claim(settings):
+    token = create_access_token(
+        subject="user-123",
+        role="librarian",
+        settings=settings,
+        campus="B",
+    )
+
+    payload = decode_access_token(token, settings)
+
+    assert payload["campus"] == "B"
+
+
+def test_invalid_campus_is_rejected_when_creating_token(settings):
+    with pytest.raises(ValueError):
+        create_access_token(
+            subject="user-123",
+            role="librarian",
+            settings=settings,
+            campus="D",
+        )
+
+
+def test_token_with_invalid_campus_claim_is_rejected(settings):
+    token = jwt.encode(
+        {
+            "sub": "user-123",
+            "role": "librarian",
+            "type": "access",
+            "campus": "Z",
+            "iat": 1_700_000_000,
+            "exp": 1_900_000_000,
+        },
+        settings.jwt_secret_key_value,
+        algorithm="HS256",
+    )
+
+    with pytest.raises(InvalidTokenError):
+        decode_access_token(token, settings)

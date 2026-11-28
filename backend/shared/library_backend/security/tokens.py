@@ -4,6 +4,7 @@ from typing import Any
 import jwt
 from jwt import InvalidTokenError
 
+from library_backend.campuses import is_valid_campus_id
 from library_backend.config import Settings
 
 
@@ -32,13 +33,20 @@ def create_access_token(
     role: str,
     settings: Settings,
     expires_delta: timedelta | None = None,
+    campus: str | None = None,
 ) -> str:
-    """Create a signed JWT access token."""
+    """Create a signed JWT access token.
+
+    The ``campus`` claim is only included when the user has a home campus.
+    """
     if not subject:
         raise ValueError("Token subject cannot be empty.")
 
     if not role:
         raise ValueError("Token role cannot be empty.")
+
+    if campus is not None and not is_valid_campus_id(campus):
+        raise ValueError("Token campus must be one of A, B or C.")
 
     signing_key = _get_signing_key(settings)
     now = datetime.now(timezone.utc)
@@ -55,6 +63,9 @@ def create_access_token(
         "iat": now,
         "exp": expires_at,
     }
+
+    if campus is not None:
+        payload["campus"] = campus
 
     return jwt.encode(
         payload,
@@ -88,5 +99,8 @@ def decode_access_token(
 
     if not isinstance(payload.get("role"), str) or not payload["role"]:
         raise InvalidTokenError("Invalid token role.")
+
+    if "campus" in payload and not is_valid_campus_id(payload["campus"]):
+        raise InvalidTokenError("Invalid token campus.")
 
     return payload

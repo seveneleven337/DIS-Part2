@@ -1,10 +1,10 @@
 from functools import lru_cache
-from typing import Literal
 
+from library_backend.campuses import CampusId
 from library_backend.config import Settings
 
 
-CampusId = Literal["A", "B", "C"]
+__all__ = ["CampusId", "CampusSettings", "get_campus_settings"]
 
 
 class CampusSettings(Settings):

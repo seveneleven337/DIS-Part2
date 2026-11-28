@@ -22,6 +22,7 @@ class TokenPrincipal:
 
     user_id: UUID
     role: str
+    campus: str | None = None
 
 
 def get_token_principal(
@@ -45,11 +46,12 @@ def get_token_principal(
         )
         user_id = UUID(payload["sub"])
         role = payload["role"]
+        campus = payload.get("campus")
 
     except (InvalidTokenError, TokenConfigurationError, ValueError):
         raise unauthorized from None
 
-    return TokenPrincipal(user_id=user_id, role=role)
+    return TokenPrincipal(user_id=user_id, role=role, campus=campus)
 
 
 def require_token_permission(
