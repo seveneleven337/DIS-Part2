@@ -218,3 +218,27 @@ class ForwardedReturn(BaseModel):
 class ForwardedReturnReceipt(BaseModel):
     request_id: UUID
     result: Literal["applied", "duplicate"]
+
+
+class CopyAvailability(BaseModel):
+    copy_id: UUID
+    barcode: str
+    status: str
+    shelf_location: str | None = None
+
+
+class CampusAvailability(BaseModel):
+    campus_id: CampusId
+    # True only for this campus's own copies; other campuses' entries are
+    # an eventually consistent hint from their events.
+    authoritative: bool
+    available: int
+    total: int
+    copies: list[CopyAvailability]
+    last_updated_at: datetime | None = None
+
+
+class AvailabilityResponse(BaseModel):
+    catalogue_book_id: UUID
+    campus_id: CampusId
+    campuses: list[CampusAvailability]

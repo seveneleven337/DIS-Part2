@@ -19,11 +19,14 @@ from backend.campus.dependencies import (
     get_campus_settings_from_request,
     require_campus_staff,
 )
-from backend.campus.events import record_availability_change
+from backend.campus.events import peer_campuses, record_availability_change
 from backend.campus.internal_routes import internal_router
 from backend.campus.loan_routes import loan_router
-from backend.campus.models import CopyStatus, PhysicalCopy
+from backend.campus.models import CopyStatus, PhysicalCopy, RemoteAvailability
 from backend.campus.schemas import (
+    AvailabilityResponse,
+    CampusAvailability,
+    CopyAvailability,
     CopyCreate,
     CopyListResponse,
     CopyResponse,
@@ -207,3 +210,80 @@ def update_copy(
     session.refresh(physical_copy)
 
     return physical_copy
+
+
+@router.get(
+    "/availability/{catalogue_book_id}",
+    response_model=AvailabilityResponse,
+)
+def get_availability(
+    catalogue_book_id: UUID,
+    _: TokenPrincipal = Depends(
+        require_token_permission(Permission.INVENTORY_READ)
+    ),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
+    session: Session = Depends(get_db_session),
+) -> AvailabilityResponse:
+    """Copies of a book here, plus what this campus knows about the others."""
+    local_copies = session.scalars(
+        select(PhysicalCopy)
+        .where(PhysicalCopy.catalogue_book_id == catalogue_book_id)
+        .order_by(PhysicalCopy.barcode)
+    ).all()
+
+    remote_copies = session.scalars(
+        select(RemoteAvailability)
+        .where(RemoteAvailability.catalogue_book_id == catalogue_book_id)
+        .order_by(RemoteAvailability.campus_id, RemoteAvailability.barcode)
+    ).all()
+
+    campuses = [
+        CampusAvailability(
+            campus_id=settings.campus_id,
+            authoritative=True,
+            available=sum(
+                1 for item in local_copies if item.status == CopyStatus.AVAILABLE
+            ),
+            total=len(local_copies),
+            copies=[
+                CopyAvailability(
+                    copy_id=item.id,
+                    barcode=item.barcode,
+                    status=CopyStatus(item.status).value,
+                    shelf_location=item.shelf_location,
+                )
+                for item in local_copies
+            ],
+        )
+    ]
+
+    for peer in peer_campuses(settings.campus_id):
+        rows = [row for row in remote_copies if row.campus_id == peer]
+        campuses.append(
+            CampusAvailability(
+                campus_id=peer,
+                authoritative=False,
+                available=sum(
+                    1 for row in rows if row.status == CopyStatus.AVAILABLE.value
+                ),
+                total=len(rows),
+                copies=[
+                    CopyAvailability(
+                        copy_id=row.copy_id,
+                        barcode=row.barcode,
+                        status=row.status,
+                    )
+                    for row in rows
+                ],
+                last_updated_at=max(
+                    (row.updated_at for row in rows),
+                    default=None,
+                ),
+            )
+        )
+
+    return AvailabilityResponse(
+        catalogue_book_id=catalogue_book_id,
+        campus_id=settings.campus_id,
+        campuses=campuses,
+    )
