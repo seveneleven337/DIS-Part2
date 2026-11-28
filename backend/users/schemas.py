@@ -2,7 +2,9 @@ import re
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from library_backend.campuses import CampusId
 
@@ -23,6 +25,31 @@ class RegisterRequest(BaseModel):
             raise ValueError("A valid email address is required.")
 
         return normalized
+
+
+# Roles an admin may give a person. "service" is only for campus services.
+PersonRole = Literal["student", "librarian", "admin"]
+
+
+class AdminUserCreate(RegisterRequest):
+    role: PersonRole = "student"
+
+    @model_validator(mode="after")
+    def librarian_needs_campus(self) -> "AdminUserCreate":
+        if self.role == "librarian" and self.campus_id is None:
+            raise ValueError("A librarian needs a campus_id.")
+
+        return self
+
+
+class AdminUserUpdate(BaseModel):
+    """Fields an admin can change. Only the fields sent are updated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: PersonRole | None = None
+    campus_id: CampusId | None = None
+    is_active: bool | None = None
 
 
 class LoginRequest(BaseModel):
