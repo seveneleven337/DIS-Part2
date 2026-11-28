@@ -8,7 +8,7 @@ NGINX_SERVICES := nginx
 
 DATABASE_SERVICES := users-db-primary users-db-standby catalogue-db-primary catalogue-db-replica-a catalogue-db-replica-b catalogue-db-replica-c campus-a-db campus-b-db campus-c-db
 
-.PHONY: help up up-build down build build-backend test-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test backup restore seed
+.PHONY: help up up-build down build build-backend test-backend build-frontend build-nginx restart ps logs validate config test-image test-infra test-gateway test-replication test-persistence test-infra-clean test backup restore seed test-failure
 
 help:
 	@echo "Library Management System - Docker Commands"
@@ -42,6 +42,7 @@ help:
 	@echo "  make test-replication    Run replication tests"
 	@echo "  make test-persistence    Restart databases and verify persistence"
 	@echo "  make test-infra-clean    Remove temporary persistence test objects"
+	@echo "  make test-failure        Stop/start containers and check failure handling (host Python + pytest)"
 
 up:
 	$(COMPOSE) up -d
@@ -156,3 +157,6 @@ restore:
 
 seed:
 	bash infrastructure/scripts/seed.sh
+
+test-failure:
+	python -m pytest tests/failure -v -p no:cacheprovider
