@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +15,7 @@ from library_backend.security.permissions import Permission
 from library_backend.security.tokens import create_access_token
 from library_backend.users.models import User
 from backend.users.schemas import (
+    EligibilityResponse,
     LoginRequest,
     RegisterRequest,
     TokenResponse,
@@ -115,6 +118,30 @@ def get_me(
 ) -> User:
     """Return the currently authenticated user."""
     return user
+
+
+@router.get(
+    "/users/{user_id}/eligibility",
+    response_model=EligibilityResponse,
+)
+def get_borrowing_eligibility(
+    user_id: UUID,
+    _: User = Depends(require_permission(Permission.USERS_READ)),
+    session: Session = Depends(get_db_session),
+) -> EligibilityResponse:
+    """Tell a campus API whether a user may currently borrow.
+
+    Campus APIs call this before a loan, forwarding the librarian's token.
+    """
+    user = session.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found.",
+        )
+
+    return EligibilityResponse(user_id=user.id, active=user.is_active)
 
 
 @admin_router.get(

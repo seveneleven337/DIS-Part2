@@ -57,3 +57,8 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+class EligibilityResponse(BaseModel):
+    user_id: UUID
+    active: bool
