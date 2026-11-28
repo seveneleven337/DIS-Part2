@@ -210,3 +210,58 @@ class InProcessPeers:
 
 def use_peers(client: TestClient, peers) -> None:
     client.app.dependency_overrides[get_peer_client] = lambda: peers
+
+
+def _peer_answer(response):
+    """Turn a TestClient response into what PeerCampusClient would return or raise."""
+    if response.status_code in (404, 409, 422):
+        detail = response.json().get("detail", "")
+        raise PeerRejectedError(response.status_code, str(detail))
+
+    if response.status_code != 200:
+        raise PeerUnavailableError(response.text)
+
+    return response.json()
+
+
+def _transfer_calls(peers: "InProcessPeers", campus_id: str, method: str, path: str, payload=None):
+    if campus_id in peers.down or campus_id not in peers.clients:
+        raise PeerUnavailableError(f"campus {campus_id} unreachable")
+
+    client = peers.clients[campus_id]
+    headers = service_headers(client, peers.sender)
+
+    if method == "GET":
+        return _peer_answer(client.get(path, headers=headers))
+
+    return _peer_answer(client.post(path, json=payload or {}, headers=headers))
+
+
+def _prepare_transfer(self, campus_id, transfer_id, payload):
+    return _transfer_calls(
+        self, campus_id, "POST", f"/api/campus/internal/transfers/{transfer_id}/prepare", payload
+    )
+
+
+def _commit_transfer(self, campus_id, transfer_id):
+    return _transfer_calls(
+        self, campus_id, "POST", f"/api/campus/internal/transfers/{transfer_id}/commit"
+    )
+
+
+def _rollback_transfer(self, campus_id, transfer_id):
+    return _transfer_calls(
+        self, campus_id, "POST", f"/api/campus/internal/transfers/{transfer_id}/rollback"
+    )
+
+
+def _transfer_status(self, campus_id, transfer_id):
+    return _transfer_calls(
+        self, campus_id, "GET", f"/api/campus/internal/transfers/{transfer_id}"
+    )
+
+
+InProcessPeers.prepare_transfer = _prepare_transfer
+InProcessPeers.commit_transfer = _commit_transfer
+InProcessPeers.rollback_transfer = _rollback_transfer
+InProcessPeers.transfer_status = _transfer_status

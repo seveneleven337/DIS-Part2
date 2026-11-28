@@ -42,6 +42,9 @@ class CopyStatus(str, Enum):
     MAINTENANCE = "MAINTENANCE"
     LOST = "LOST"
     WITHDRAWN = "WITHDRAWN"
+    # Moved permanently to another campus by a 2PC transfer. The row stays
+    # so old loans still point at something.
+    TRANSFERRED = "TRANSFERRED"
 
 
 class PhysicalCopy(CampusBase):
@@ -478,4 +481,129 @@ class PendingReturn(CampusBase):
     last_error: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
+    )
+
+
+class TransferState(str, Enum):
+    """Coordinator's view of a copy transfer.
+
+    PREPARING: nothing decided yet; recovery aborts it after a timeout.
+    COMMITTING: the decision is commit; retried until both sides commit.
+    ABORTING: the decision is abort; retried until both sides roll back.
+    DONE / ABORTED: finished on both campuses.
+    """
+
+    PREPARING = "PREPARING"
+    COMMITTING = "COMMITTING"
+    ABORTING = "ABORTING"
+    DONE = "DONE"
+    ABORTED = "ABORTED"
+
+
+class CopyTransfer(CampusBase):
+    """Decision log of a transfer this campus coordinates (it owns the copy).
+
+    The row is committed on its own, outside the prepared transactions, so
+    the decision survives a crash between the two phases.
+    """
+
+    __tablename__ = "copy_transfers"
+
+    __table_args__ = (
+        CheckConstraint(
+            "destination_campus IN ('A', 'B', 'C')",
+            name="ck_copy_transfers_destination_valid",
+        ),
+        Index("ix_copy_transfers_state", "state"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    copy_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("physical_copies.id"),
+        nullable=False,
+    )
+
+    source_barcode: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    destination_campus: Mapped[str] = mapped_column(String(1), nullable=False)
+
+    # Filled in from the destination's vote.
+    destination_barcode: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
+    state: Mapped[TransferState] = mapped_column(
+        SQLAlchemyEnum(
+            TransferState,
+            name="copy_transfer_state",
+            native_enum=False,
+            create_constraint=True,
+            validate_strings=True,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
+        default=TransferState.PREPARING,
+    )
+
+    requested_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class IncomingTransfer(CampusBase):
+    """A copy received from another campus, written inside the prepared transaction.
+
+    After COMMIT PREPARED the row exists; after ROLLBACK PREPARED it does
+    not. That lets the destination answer "did this transfer happen?"
+    without its own decision log.
+    """
+
+    __tablename__ = "incoming_transfers"
+
+    __table_args__ = (
+        CheckConstraint(
+            "source_campus IN ('A', 'B', 'C')",
+            name="ck_incoming_transfers_source_valid",
+        ),
+    )
+
+    transfer_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+
+    source_campus: Mapped[str] = mapped_column(String(1), nullable=False)
+
+    source_barcode: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    copy_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("physical_copies.id"),
+        nullable=False,
+    )
+
+    # Lets the unit of work insert the copy before this row.
+    copy: Mapped[PhysicalCopy] = relationship()
+
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
     )

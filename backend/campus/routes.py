@@ -22,6 +22,10 @@ from backend.campus.dependencies import (
 from backend.campus.events import peer_campuses, record_availability_change
 from backend.campus.internal_routes import internal_router
 from backend.campus.loan_routes import loan_router
+from backend.campus.transfer_routes import (
+    internal_transfer_router,
+    transfer_router,
+)
 from backend.campus.models import CopyStatus, PhysicalCopy, RemoteAvailability
 from backend.campus.schemas import (
     AvailabilityResponse,
@@ -37,6 +41,8 @@ from backend.campus.schemas import (
 router = APIRouter(prefix="/api/campus", tags=["Campus"])
 router.include_router(loan_router)
 router.include_router(internal_router)
+router.include_router(transfer_router)
+router.include_router(internal_transfer_router)
 
 
 @router.get("/info")
@@ -194,6 +200,12 @@ def update_copy(
         "status" in changes and changes["status"] != physical_copy.status
     )
 
+    if physical_copy.status == CopyStatus.TRANSFERRED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This copy has moved to another campus.",
+        )
+
     if status_changed and physical_copy.status == CopyStatus.LOANED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -227,13 +239,20 @@ def get_availability(
     """Copies of a book here, plus what this campus knows about the others."""
     local_copies = session.scalars(
         select(PhysicalCopy)
-        .where(PhysicalCopy.catalogue_book_id == catalogue_book_id)
+        .where(
+            PhysicalCopy.catalogue_book_id == catalogue_book_id,
+            # A copy moved to another campus now shows up there instead.
+            PhysicalCopy.status != CopyStatus.TRANSFERRED,
+        )
         .order_by(PhysicalCopy.barcode)
     ).all()
 
     remote_copies = session.scalars(
         select(RemoteAvailability)
-        .where(RemoteAvailability.catalogue_book_id == catalogue_book_id)
+        .where(
+            RemoteAvailability.catalogue_book_id == catalogue_book_id,
+            RemoteAvailability.status != CopyStatus.TRANSFERRED.value,
+        )
         .order_by(RemoteAvailability.campus_id, RemoteAvailability.barcode)
     ).all()
 

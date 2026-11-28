@@ -103,6 +103,7 @@ class PeerCampusClient:
         path: str,
         payload: Any,
         rejection_statuses: frozenset[int] = frozenset(),
+        method: str = "POST",
     ) -> Any:
         base_url = self._urls.get(campus_id)
 
@@ -113,7 +114,7 @@ class PeerCampusClient:
 
         try:
             response = send_json(
-                "POST",
+                method,
                 f"{base_url}{path}",
                 payload=payload,
                 headers={"Authorization": f"Bearer {token}"},
@@ -148,6 +149,52 @@ class PeerCampusClient:
             payload,
             rejection_statuses=_RETURN_REJECTION_STATUSES,
         )
+
+
+    # --- 2PC copy transfers (see backend/campus/transfers.py) ---------------
+
+    def prepare_transfer(
+        self,
+        campus_id: str,
+        transfer_id: UUID,
+        payload: dict[str, Any],
+    ) -> Any:
+        """Ask the destination to prepare its half. Its answer is the vote."""
+        return self._post(
+            campus_id,
+            f"/api/campus/internal/transfers/{transfer_id}/prepare",
+            payload,
+            rejection_statuses=_TRANSFER_REJECTION_STATUSES,
+        )
+
+    def commit_transfer(self, campus_id: str, transfer_id: UUID) -> Any:
+        return self._post(
+            campus_id,
+            f"/api/campus/internal/transfers/{transfer_id}/commit",
+            {},
+            rejection_statuses=_TRANSFER_REJECTION_STATUSES,
+        )
+
+    def rollback_transfer(self, campus_id: str, transfer_id: UUID) -> Any:
+        return self._post(
+            campus_id,
+            f"/api/campus/internal/transfers/{transfer_id}/rollback",
+            {},
+            rejection_statuses=_TRANSFER_REJECTION_STATUSES,
+        )
+
+    def transfer_status(self, campus_id: str, transfer_id: UUID) -> Any:
+        """Ask the owner what it decided about a transfer."""
+        return self._post(
+            campus_id,
+            f"/api/campus/internal/transfers/{transfer_id}",
+            None,
+            rejection_statuses=_TRANSFER_REJECTION_STATUSES,
+            method="GET",
+        )
+
+
+_TRANSFER_REJECTION_STATUSES = frozenset({404, 409, 422})
 
 
 def get_peer_client(request: Request) -> PeerCampusClient:

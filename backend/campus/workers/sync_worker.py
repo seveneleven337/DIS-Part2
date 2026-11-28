@@ -24,6 +24,8 @@ from backend.campus.models import CampusBase, OutboxEvent, PendingReturn
 from backend.campus.remote_returns import forward_pending_return
 from backend.campus.retry import backoff_delay
 from backend.campus.services import as_utc, utc_now
+from backend.campus.transfers import TransferContext, recover_transfers
+from backend.campus.two_phase import PostgresTwoPhase
 
 
 logger = logging.getLogger("campus.sync_worker")
@@ -211,6 +213,13 @@ def main() -> None:  # pragma: no cover - process entry point
     CampusBase.metadata.create_all(bind=engine)
     session_factory = create_session_factory(engine)
     peers = PeerCampusClient(settings)
+    transfers = TransferContext(
+        settings=settings,
+        engine=engine,
+        session_factory=session_factory,
+        two_phase=PostgresTwoPhase(),
+        peers=peers,
+    )
 
     logger.info(
         "Sync worker for campus %s started; peers: %s",
@@ -241,6 +250,19 @@ def main() -> None:  # pragma: no cover - process entry point
                 report.returns_failed,
                 report.returns_rejected,
             )
+
+        try:
+            recovery = recover_transfers(transfers)
+        except SQLAlchemyError:
+            logger.exception("Transfer recovery failed; retrying.")
+        else:
+            if recovery.finished or recovery.resolved_incoming:
+                logger.info(
+                    "Transfer recovery: finished=%s still open=%s incoming resolved=%s",
+                    recovery.finished,
+                    recovery.still_open,
+                    recovery.resolved_incoming,
+                )
 
         time.sleep(settings.worker_poll_interval_seconds)
 

@@ -25,6 +25,10 @@ class CampusSettings(Settings):
     retry_base_seconds: float = 2.0
     retry_max_seconds: float = 300.0
 
+    # A transfer still undecided after this long is aborted by recovery, and
+    # a destination asks the owner about a prepared half this old.
+    transfer_timeout_seconds: float = 30.0
+
     @property
     def peer_urls(self) -> dict[str, str]:
         """Parse PEER_CAMPUS_URLS into {campus_id: base_url}."""

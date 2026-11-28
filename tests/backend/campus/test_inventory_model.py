@@ -160,6 +160,7 @@ def test_invalid_copy_status_is_rejected(database_engine):
         CopyStatus.MAINTENANCE,
         CopyStatus.LOST,
         CopyStatus.WITHDRAWN,
+        CopyStatus.TRANSFERRED,
     ],
 )
 def test_all_defined_copy_statuses_can_be_persisted(
@@ -229,4 +230,5 @@ def test_copy_status_values_are_complete():
         "MAINTENANCE",
         "LOST",
         "WITHDRAWN",
+        "TRANSFERRED",
     }

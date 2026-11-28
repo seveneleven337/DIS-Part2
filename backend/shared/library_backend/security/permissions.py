@@ -16,6 +16,8 @@ class Permission(StrEnum):
     CATALOGUE_MANAGE = "catalogue:manage"
     INVENTORY_READ = "inventory:read"
     INVENTORY_MANAGE = "inventory:manage"
+    # Moving a copy to another campus for good (2PC). Admins only.
+    INVENTORY_TRANSFER = "inventory:transfer"
     LOANS_READ = "loans:read"
     LOANS_MANAGE = "loans:manage"
     LOANS_BORROW = "loans:borrow"

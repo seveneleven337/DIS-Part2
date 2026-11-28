@@ -11,7 +11,7 @@ from backend.campus.models import CopyStatus, Loan, LoanStatus
 
 
 # Statuses that only the loan and return workflows may set.
-WORKFLOW_ONLY_STATUSES = frozenset({CopyStatus.LOANED})
+WORKFLOW_ONLY_STATUSES = frozenset({CopyStatus.LOANED, CopyStatus.TRANSFERRED})
 
 
 def _normalize_optional_text(value: str | None) -> str | None:
@@ -242,3 +242,60 @@ class AvailabilityResponse(BaseModel):
     catalogue_book_id: UUID
     campus_id: CampusId
     campuses: list[CampusAvailability]
+
+
+# --- 2PC copy transfers ------------------------------------------------------
+
+
+class TransferRequest(BaseModel):
+    """Body of POST /transfers: move a copy owned here to another campus."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    barcode: str = Field(min_length=1, max_length=64)
+    destination_campus: CampusId
+
+    @field_validator("barcode")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return normalize_barcode(value)
+
+
+class TransferResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    copy_id: UUID
+    source_barcode: str
+    destination_campus: CampusId
+    destination_barcode: str | None
+    state: str
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TransferPrepareRequest(BaseModel):
+    """Body of POST /internal/transfers/{id}/prepare, sent by the owner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_barcode: str = Field(min_length=1, max_length=64)
+    catalogue_book_id: UUID
+    acquired_at: date | None = None
+
+
+class TransferVote(BaseModel):
+    transfer_id: UUID
+    barcode: str
+    copy_id: UUID
+
+
+class TransferOutcome(BaseModel):
+    transfer_id: UUID
+    result: str
+
+
+class TransferStatus(BaseModel):
+    transfer_id: UUID
+    state: str
