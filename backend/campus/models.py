@@ -25,6 +25,8 @@ class CopyStatus(str, Enum):
 
     AVAILABLE = "AVAILABLE"
     LOANED = "LOANED"
+    # Returned at another campus and on its way back to the owner.
+    IN_TRANSIT = "IN_TRANSIT"
     RESERVED = "RESERVED"
     MAINTENANCE = "MAINTENANCE"
     LOST = "LOST"

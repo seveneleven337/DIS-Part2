@@ -252,3 +252,34 @@ def test_librarian_of_other_campus_cannot_update_copy(campus_client):
     )
 
     assert response.status_code == 403
+
+
+def test_in_transit_copy_can_be_received_back_to_available(campus_client):
+    physical_copy = insert_copy(
+        campus_client,
+        barcode="A-000001",
+        status=CopyStatus.IN_TRANSIT,
+    )
+
+    response = campus_client.patch(
+        f"/api/campus/copies/{physical_copy.id}",
+        json={"status": "AVAILABLE"},
+        headers=auth_headers(campus_client, "librarian", campus="A"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "AVAILABLE"
+
+
+def test_copies_can_be_filtered_by_in_transit(campus_client):
+    insert_copy(campus_client, barcode="A-000001", status=CopyStatus.IN_TRANSIT)
+    insert_copy(campus_client, barcode="A-000002")
+
+    response = campus_client.get(
+        "/api/campus/copies",
+        params={"status": "IN_TRANSIT"},
+        headers=auth_headers(campus_client, "student"),
+    )
+
+    assert response.json()["total"] == 1
+    assert response.json()["items"][0]["barcode"] == "A-000001"

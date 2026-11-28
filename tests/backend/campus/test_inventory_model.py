@@ -154,6 +154,7 @@ def test_invalid_copy_status_is_rejected(database_engine):
     [
         CopyStatus.AVAILABLE,
         CopyStatus.LOANED,
+        CopyStatus.IN_TRANSIT,
         CopyStatus.RESERVED,
         CopyStatus.MAINTENANCE,
         CopyStatus.LOST,
@@ -216,3 +217,15 @@ def test_campus_startup_creates_inventory_table(database_engine):
         inspector = inspect(database_engine)
 
         assert "physical_copies" in inspector.get_table_names()
+
+
+def test_copy_status_values_are_complete():
+    assert {status.value for status in CopyStatus} == {
+        "AVAILABLE",
+        "LOANED",
+        "IN_TRANSIT",
+        "RESERVED",
+        "MAINTENANCE",
+        "LOST",
+        "WITHDRAWN",
+    }
