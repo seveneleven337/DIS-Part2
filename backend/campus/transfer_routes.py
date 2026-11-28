@@ -64,7 +64,8 @@ def get_transfer_context(
     return TransferContext(
         settings=state.settings,
         engine=state.engine,
-        session_factory=state.session_factory,
+        # Transfers run as "system": they must see every loan on the copy.
+        session_factory=state.system_session_factory,
         two_phase=two_phase,
         peers=peers,
     )

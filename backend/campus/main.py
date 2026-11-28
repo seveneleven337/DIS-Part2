@@ -4,12 +4,19 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 
 from library_backend.application import create_app
+from library_backend.database import get_db_session
 
 from backend.campus.config import (
     CampusSettings,
     get_campus_settings,
 )
 from backend.campus.models import CampusBase
+from backend.campus.rls import (
+    apply_row_level_security,
+    get_campus_db_session,
+    install_rls_hook,
+    make_system_session_factory,
+)
 from backend.campus.routes import router
 
 
@@ -25,6 +32,18 @@ def create_campus_app(
         engine=engine,
     )
 
+    # Row-level security: request sessions carry the caller's role, and
+    # background work (transfers) uses a "system" session factory.
+    app.state.system_session_factory = None
+
+    if app.state.session_factory is not None:
+        install_rls_hook(app.state.session_factory)
+        app.state.system_session_factory = make_system_session_factory(
+            app.state.session_factory
+        )
+
+    app.dependency_overrides[get_db_session] = get_campus_db_session
+
     original_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
@@ -33,6 +52,7 @@ def create_campus_app(
             CampusBase.metadata.create_all(
                 bind=application.state.engine
             )
+            apply_row_level_security(application.state.engine)
 
         async with original_lifespan(application):
             yield
