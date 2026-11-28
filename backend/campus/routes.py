@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from library_backend.database import get_db_session
@@ -12,9 +13,19 @@ from library_backend.security.token_dependencies import (
     require_token_permission,
 )
 
+from backend.campus.barcodes import next_barcode, owning_campus_of
 from backend.campus.config import CampusSettings
+from backend.campus.dependencies import (
+    get_campus_settings_from_request,
+    require_campus_staff,
+)
 from backend.campus.models import CopyStatus, PhysicalCopy
-from backend.campus.schemas import CopyListResponse, CopyResponse
+from backend.campus.schemas import (
+    CopyCreate,
+    CopyListResponse,
+    CopyResponse,
+    CopyUpdate,
+)
 
 
 router = APIRouter(prefix="/api/campus", tags=["Campus"])
@@ -94,3 +105,89 @@ def get_copy(
 ) -> PhysicalCopy:
     """Retrieve one physical copy held by this campus."""
     return _get_copy_or_404(session, copy_id)
+
+
+BARCODE_GENERATION_ATTEMPTS = 5
+
+
+@router.post(
+    "/copies",
+    response_model=CopyResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_copy(
+    payload: CopyCreate,
+    _: TokenPrincipal = Depends(
+        require_campus_staff(Permission.INVENTORY_MANAGE)
+    ),
+    settings: CampusSettings = Depends(get_campus_settings_from_request),
+    session: Session = Depends(get_db_session),
+) -> PhysicalCopy:
+    """Add a physical copy to this campus's inventory."""
+    if (
+        payload.barcode is not None
+        and owning_campus_of(payload.barcode) != settings.campus_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Barcode must start with '{settings.campus_id}-'.",
+        )
+
+    attempts = 1 if payload.barcode is not None else BARCODE_GENERATION_ATTEMPTS
+
+    for _attempt in range(attempts):
+        physical_copy = PhysicalCopy(
+            catalogue_book_id=payload.catalogue_book_id,
+            barcode=payload.barcode
+            or next_barcode(session, settings.campus_id),
+            shelf_location=payload.shelf_location,
+            acquired_at=payload.acquired_at,
+            status=CopyStatus.AVAILABLE,
+        )
+        session.add(physical_copy)
+
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            continue
+
+        session.refresh(physical_copy)
+        return physical_copy
+
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="A copy with this barcode already exists.",
+    )
+
+
+@router.patch("/copies/{copy_id}", response_model=CopyResponse)
+def update_copy(
+    copy_id: UUID,
+    payload: CopyUpdate,
+    _: TokenPrincipal = Depends(
+        require_campus_staff(Permission.INVENTORY_MANAGE)
+    ),
+    session: Session = Depends(get_db_session),
+) -> PhysicalCopy:
+    """Change a copy's status or shelf location."""
+    physical_copy = _get_copy_or_404(session, copy_id)
+    changes = payload.model_dump(exclude_unset=True)
+
+    if (
+        "status" in changes
+        and changes["status"] != physical_copy.status
+        and physical_copy.status == CopyStatus.LOANED
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A loaned copy must be returned before its status changes.",
+        )
+
+    for field, value in changes.items():
+        setattr(physical_copy, field, value)
+
+    session.commit()
+    session.refresh(physical_copy)
+
+    return physical_copy

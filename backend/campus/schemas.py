@@ -1,9 +1,22 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.campus.barcodes import BARCODE_PATTERN, normalize_barcode
 from backend.campus.models import CopyStatus
+
+
+# Statuses that only the loan and return workflows may set.
+WORKFLOW_ONLY_STATUSES = frozenset({CopyStatus.LOANED})
+
+
+def _normalize_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    normalized = value.strip()
+    return normalized or None
 
 
 class CopyResponse(BaseModel):
@@ -25,3 +38,67 @@ class CopyListResponse(BaseModel):
     page: int
     page_size: int
     pages: int
+
+
+class CopyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    catalogue_book_id: UUID
+    barcode: str | None = Field(default=None, max_length=64)
+    shelf_location: str | None = Field(default=None, max_length=120)
+    acquired_at: date | None = None
+
+    @field_validator("barcode")
+    @classmethod
+    def validate_barcode(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        normalized = normalize_barcode(value)
+
+        if not BARCODE_PATTERN.fullmatch(normalized):
+            raise ValueError(
+                "Barcode must look like '<campus letter>-<6 to 12 digits>'."
+            )
+
+        return normalized
+
+    @field_validator("shelf_location")
+    @classmethod
+    def normalize_shelf_location(cls, value: str | None) -> str | None:
+        return _normalize_optional_text(value)
+
+
+class CopyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: CopyStatus | None = None
+    shelf_location: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided.")
+
+        return self
+
+    @field_validator("status")
+    @classmethod
+    def reject_workflow_statuses(
+        cls,
+        value: CopyStatus | None,
+    ) -> CopyStatus | None:
+        if value is None:
+            raise ValueError("Status cannot be null.")
+
+        if value in WORKFLOW_ONLY_STATUSES:
+            raise ValueError(
+                f"Status {value.value} is set by the loan workflow only."
+            )
+
+        return value
+
+    @field_validator("shelf_location")
+    @classmethod
+    def normalize_shelf_location(cls, value: str | None) -> str | None:
+        return _normalize_optional_text(value)
