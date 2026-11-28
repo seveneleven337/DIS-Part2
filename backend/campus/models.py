@@ -7,11 +7,13 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum as SQLAlchemyEnum,
+    ForeignKey,
     Index,
     String,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -108,4 +110,96 @@ class PhysicalCopy(CampusBase):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+
+class LoanStatus(str, Enum):
+    """Lifecycle state of a loan."""
+
+    ACTIVE = "ACTIVE"
+    RETURNED = "RETURNED"
+
+
+class Loan(CampusBase):
+    """A loan of one physical copy owned by this campus.
+
+    Only the user's id is stored; personal data stays in the Users service.
+    """
+
+    __tablename__ = "loans"
+
+    __table_args__ = (
+        # A copy can have at most one open loan.
+        Index(
+            "uq_loans_copy_open",
+            "copy_id",
+            unique=True,
+            postgresql_where=text("returned_at IS NULL"),
+            sqlite_where=text("returned_at IS NULL"),
+        ),
+        Index("ix_loans_user_id", "user_id"),
+        CheckConstraint(
+            "(status = 'ACTIVE' AND returned_at IS NULL)"
+            " OR (status = 'RETURNED' AND returned_at IS NOT NULL)",
+            name="ck_loans_status_matches_returned_at",
+        ),
+        CheckConstraint(
+            "due_at > loaned_at",
+            name="ck_loans_due_after_loaned",
+        ),
+        CheckConstraint(
+            "returned_at_campus IS NULL"
+            " OR returned_at_campus IN ('A', 'B', 'C')",
+            name="ck_loans_returned_at_campus_valid",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=False,
+    )
+
+    copy_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("physical_copies.id"),
+        nullable=False,
+    )
+
+    loaned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    due_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    returned_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    returned_at_campus: Mapped[str | None] = mapped_column(
+        String(1),
+        nullable=True,
+    )
+
+    status: Mapped[LoanStatus] = mapped_column(
+        SQLAlchemyEnum(
+            LoanStatus,
+            name="loan_status",
+            native_enum=False,
+            create_constraint=True,
+            validate_strings=True,
+            values_callable=lambda enum: [item.value for item in enum],
+        ),
+        nullable=False,
+        default=LoanStatus.ACTIVE,
     )
