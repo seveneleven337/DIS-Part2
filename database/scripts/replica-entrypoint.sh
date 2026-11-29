@@ -12,32 +12,42 @@ set -Eeuo pipefail
 POSTGRES_HOME="/var/lib/postgresql"
 PGPASSFILE="${POSTGRES_HOME}/.pgpass"
 
+escape_pgpass_field() {
+    printf '%s' "$1" |
+        sed -e 's/\\/\\\\/g' -e 's/:/\\:/g'
+}
+
 echo "Preparing PostgreSQL replica: ${REPLICA_APPLICATION_NAME}"
 
 install -d -o postgres -g postgres "$PGDATA"
+install -d -o postgres -g postgres "$POSTGRES_HOME"
 
-touch "$PGPASSFILE"
-chown postgres:postgres "$PGPASSFILE"
-chmod 0600 "$PGPASSFILE"
+# Always refresh the password file.
+# Existing replicas also need this file to reconnect after container restarts.
+escaped_host="$(escape_pgpass_field "$PRIMARY_HOST")"
+escaped_user="$(escape_pgpass_field "$REPLICATION_USER")"
+escaped_password="$(escape_pgpass_field "$REPLICATION_PASSWORD")"
+
+temporary_passfile="${PGPASSFILE}.tmp"
+
+umask 077
+
+printf '%s:5432:*:%s:%s\n' \
+    "$escaped_host" \
+    "$escaped_user" \
+    "$escaped_password" > "$temporary_passfile"
+
+chown postgres:postgres "$temporary_passfile"
+chmod 0600 "$temporary_passfile"
+mv -f "$temporary_passfile" "$PGPASSFILE"
+
+echo "Replication password file prepared."
 
 if [[ ! -s "${PGDATA}/PG_VERSION" || ! -f "${PGDATA}/standby.signal" ]]; then
 
     echo "Initializing physical standby from ${PRIMARY_HOST}"
 
     find "$PGDATA" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-
-    escaped_password=$(
-        printf '%s' "$REPLICATION_PASSWORD" |
-        sed -e 's/\\/\\\\/g' -e 's/:/\\:/g'
-    )
-
-    printf '%s:5432:*:%s:%s\n' \
-        "$PRIMARY_HOST" \
-        "$REPLICATION_USER" \
-        "$escaped_password" > "$PGPASSFILE"
-
-    chown postgres:postgres "$PGPASSFILE"
-    chmod 0600 "$PGPASSFILE"
 
     until pg_isready -h "$PRIMARY_HOST" -p 5432 -d postgres; do
         echo "Waiting for primary database..."
