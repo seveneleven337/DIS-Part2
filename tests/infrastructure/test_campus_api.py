@@ -78,3 +78,19 @@ def test_campus_api_role_has_limited_privileges(
 
     assert result is not None
     assert result == (True, False, False, False)
+
+
+@pytest.mark.parametrize(
+    ("slug", "campus_id", "service_name", "database_prefix"),
+    CAMPUSES,
+)
+def test_campus_database_allows_prepared_transactions(
+    slug,
+    campus_id,
+    service_name,
+    database_prefix,
+):
+    with connect_database(database_prefix, f"campus-{slug}-db") as connection:
+        value = connection.execute("SHOW max_prepared_transactions").fetchone()[0]
+
+    assert int(value) > 0

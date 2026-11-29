@@ -35,3 +35,14 @@ def test_unknown_role_has_no_permissions():
 
 def test_unknown_permission_is_rejected():
     assert not has_permission(Role.ADMIN, "system:root")
+
+
+def test_service_role_only_has_internal_sync():
+    assert get_role_permissions(Role.SERVICE) == frozenset(
+        {Permission.INTERNAL_SYNC}
+    )
+
+
+def test_people_roles_other_than_admin_lack_internal_sync():
+    assert not has_permission(Role.LIBRARIAN, Permission.INTERNAL_SYNC)
+    assert not has_permission(Role.STUDENT, Permission.INTERNAL_SYNC)

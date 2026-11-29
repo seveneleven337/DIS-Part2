@@ -18,6 +18,10 @@ services:
       CAMPUS_A_DB_NAME: ${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
       CAMPUS_A_DB_USER: ${CAMPUS_A_DB_USER:?Set CAMPUS_A_DB_USER}
       CAMPUS_A_DB_PASSWORD: ${CAMPUS_A_DB_PASSWORD:?Set CAMPUS_A_DB_PASSWORD}
+      # The API's own role: superusers skip row-level security, so the RLS
+      # tests connect as the role the campus API uses.
+      CAMPUS_A_API_DB_USER: ${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}
+      CAMPUS_A_API_DB_PASSWORD: ${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}
 
       CAMPUS_B_DB_NAME: ${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
       CAMPUS_B_DB_USER: ${CAMPUS_B_DB_USER:?Set CAMPUS_B_DB_USER}

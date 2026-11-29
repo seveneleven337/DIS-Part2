@@ -14,6 +14,7 @@ from library_backend.security.token_dependencies import (
 )
 
 from backend.catalogue.models import Book
+from backend.catalogue.read_replicas import get_read_session
 from backend.catalogue.schemas import (
     BookCreate,
     BookListResponse,
@@ -48,7 +49,7 @@ def list_books(
     _: TokenPrincipal = Depends(
         require_token_permission(Permission.CATALOGUE_READ)
     ),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_read_session),
 ) -> BookListResponse:
     """Search and list global bibliographic records."""
     statement = select(Book)
@@ -127,7 +128,7 @@ def get_book(
     _: TokenPrincipal = Depends(
         require_token_permission(Permission.CATALOGUE_READ)
     ),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_read_session),
 ) -> Book:
     """Retrieve a bibliographic record by its UUID."""
     book = session.get(Book, book_id)

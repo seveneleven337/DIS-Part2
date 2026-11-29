@@ -14,6 +14,8 @@ BACKEND_ROUTES = [
     ("/api/campuses/a/info", 200),
     ("/api/campuses/b/info", 200),
     ("/api/campuses/c/info", 200),
+    ("/api/campuses/a/internal/events", 404),
+    ("/api/campuses/b/internal/returns", 404),
 ]
 
 

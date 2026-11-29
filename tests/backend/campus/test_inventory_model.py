@@ -67,6 +67,7 @@ def test_physical_copy_has_expected_columns(database_engine):
         "status",
         "shelf_location",
         "acquired_at",
+        "availability_version",
         "created_at",
         "updated_at",
     }
@@ -154,10 +155,12 @@ def test_invalid_copy_status_is_rejected(database_engine):
     [
         CopyStatus.AVAILABLE,
         CopyStatus.LOANED,
+        CopyStatus.IN_TRANSIT,
         CopyStatus.RESERVED,
         CopyStatus.MAINTENANCE,
         CopyStatus.LOST,
         CopyStatus.WITHDRAWN,
+        CopyStatus.TRANSFERRED,
     ],
 )
 def test_all_defined_copy_statuses_can_be_persisted(
@@ -216,3 +219,16 @@ def test_campus_startup_creates_inventory_table(database_engine):
         inspector = inspect(database_engine)
 
         assert "physical_copies" in inspector.get_table_names()
+
+
+def test_copy_status_values_are_complete():
+    assert {status.value for status in CopyStatus} == {
+        "AVAILABLE",
+        "LOANED",
+        "IN_TRANSIT",
+        "RESERVED",
+        "MAINTENANCE",
+        "LOST",
+        "WITHDRAWN",
+        "TRANSFERRED",
+    }

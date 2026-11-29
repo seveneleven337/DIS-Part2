@@ -1,5 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from math import ceil
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,9 +14,15 @@ from library_backend.security.dependencies import (
 from library_backend.security.passwords import hash_password, verify_password
 from library_backend.security.permissions import Permission
 from library_backend.security.tokens import create_access_token
-from library_backend.users.models import User
+from library_backend.users.models import AuditLog, User
 from backend.users.schemas import (
+    AdminUserCreate,
+    AdminUserUpdate,
+    AuditEntry,
+    AuditPage,
+    EligibilityResponse,
     LoginRequest,
+    ProfileUpdate,
     RegisterRequest,
     TokenResponse,
     UserResponse,
@@ -55,6 +64,7 @@ def register(
         email=payload.email,
         password_hash=hash_password(payload.password),
         role="student",
+        campus_id=payload.campus_id,
         is_active=True,
     )
 
@@ -99,6 +109,7 @@ def login(
         subject=str(user.id),
         role=user.role,
         settings=request.app.state.settings,
+        campus=user.campus_id,
     )
 
     return TokenResponse(
@@ -115,6 +126,79 @@ def get_me(
     return user
 
 
+@router.patch("/me", response_model=UserResponse)
+def update_me(
+    payload: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Change your own email and/or password (Part 1 scenario 1, "modify").
+
+    Input: the current password plus a new email and/or new password.
+    Output: the updated account. 403 if the current password is wrong,
+    409 if the email is taken. The change is written to the audit log
+    (field names only, never passwords) and reaches the standby before the
+    request returns, because the Users DB replicates synchronously.
+    """
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The current password is wrong.",
+        )
+
+    changed = []
+
+    if payload.email is not None and payload.email != user.email:
+        if session.scalar(select(User.id).where(User.email == payload.email)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists.",
+            )
+
+        user.email = payload.email
+        changed.append("email")
+
+    if payload.new_password is not None:
+        user.password_hash = hash_password(payload.new_password)
+        changed.append("password")
+
+    if changed:
+        session.add(
+            AuditLog(
+                actor_id=user.id,
+                action="PROFILE_UPDATED",
+                target_user_id=user.id,
+                details={"changed": changed},
+            )
+        )
+
+    return _commit_user(session, user)
+
+
+@router.get(
+    "/users/{user_id}/eligibility",
+    response_model=EligibilityResponse,
+)
+def get_borrowing_eligibility(
+    user_id: UUID,
+    _: User = Depends(require_permission(Permission.USERS_READ)),
+    session: Session = Depends(get_db_session),
+) -> EligibilityResponse:
+    """Tell a campus API whether a user may currently borrow.
+
+    Campus APIs call this before a loan, forwarding the librarian's token.
+    """
+    user = session.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found.",
+        )
+
+    return EligibilityResponse(user_id=user.id, active=user.is_active)
+
+
 @admin_router.get(
     "/health",
     dependencies=[
@@ -124,3 +208,158 @@ def get_me(
 def admin_health() -> dict[str, str]:
     """Expose a protected administration health endpoint."""
     return {"status": "healthy", "service": "users-admin"}
+
+
+def _commit_user(session: Session, user: User) -> User:
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from None
+
+    session.refresh(user)
+
+    return user
+
+
+@admin_router.post(
+    "/users",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def admin_create_user(
+    payload: AdminUserCreate,
+    admin: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Create an account with any person role, e.g. a campus librarian."""
+    if session.scalar(select(User).where(User.email == payload.email)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    user = User(
+        id=uuid4(),
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        campus_id=payload.campus_id,
+        is_active=True,
+    )
+    session.add(user)
+    session.add(
+        AuditLog(
+            actor_id=admin.id,
+            action="USER_CREATED",
+            target_user_id=user.id,
+            details={"email": user.email, "role": user.role, "campus_id": user.campus_id},
+        )
+    )
+
+    return _commit_user(session, user)
+
+
+@admin_router.patch("/users/{user_id}", response_model=UserResponse)
+def admin_update_user(
+    user_id: UUID,
+    payload: AdminUserUpdate,
+    admin: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Change a user's role, campus or active flag.
+
+    Tokens already issued keep their old claims until they expire.
+    """
+    user = session.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found.",
+        )
+
+    changes = payload.model_dump(exclude_unset=True)
+
+    if user.id == admin.id and (
+        changes.get("is_active") is False
+        or changes.get("role", user.role) != user.role
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Admins can't deactivate or demote themselves.",
+        )
+
+    diff = {
+        field: [getattr(user, field), value]
+        for field, value in changes.items()
+        if getattr(user, field) != value
+    }
+
+    for field, value in changes.items():
+        setattr(user, field, value)
+
+    if user.role == "librarian" and user.campus_id is None:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A librarian needs a campus_id.",
+        )
+
+    if diff:
+        session.add(
+            AuditLog(
+                actor_id=admin.id,
+                action=_update_action(diff),
+                target_user_id=user.id,
+                details=diff,
+            )
+        )
+
+    return _commit_user(session, user)
+
+
+def _update_action(diff: dict) -> str:
+    """Name the change the way an admin would look for it in the log."""
+    if "is_active" in diff:
+        return "USER_UNBLOCKED" if diff["is_active"][1] else "USER_BLOCKED"
+
+    if "role" in diff:
+        return "ROLE_CHANGED"
+
+    return "USER_UPDATED"
+
+
+@admin_router.get("/audit", response_model=AuditPage)
+def list_audit_log(
+    user_id: UUID | None = Query(default=None, description="Only entries about this user."),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    _: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> AuditPage:
+    """Newest audit entries first, optionally only those about one user."""
+    statement = select(AuditLog)
+
+    if user_id is not None:
+        statement = statement.where(AuditLog.target_user_id == user_id)
+
+    total = session.scalar(
+        select(func.count()).select_from(statement.subquery())
+    ) or 0
+    rows = session.scalars(
+        statement.order_by(AuditLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    return AuditPage(
+        items=[AuditEntry.model_validate(row) for row in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=ceil(total / page_size) if total else 0,
+    )

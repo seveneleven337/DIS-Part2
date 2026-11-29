@@ -344,7 +344,7 @@ The Book model includes:
 | Field | Description |
 |---|---|
 | `id` | UUID primary key |
-| `isbn` | Optional unique ISBN |
+| `isbn` | Optional ISBN, unique across the whole catalogue |
 | `title` | Book title |
 | `subtitle` | Optional subtitle |
 | `authors` | Authors stored as JSON data |
@@ -362,7 +362,11 @@ The ISBN validation does not perform checksum verification.
 
 The catalogue uses PostgreSQL indexes and paginated queries to support searching and filtering.
 
-The catalogue is global and is not horizontally partitioned by campus. Each catalogue replica contains a copy of the global catalogue.
+The catalogue is global and is not split by campus. Each catalogue replica contains a full copy of it.
+
+Inside the catalogue database, the `books` table is range-partitioned by book id into four partitions (`books_p1` to `books_p4`, each a quarter of the UUID range), see section 7.1. Because a unique index on a partitioned table has to include the partition key, ISBN uniqueness is kept by a small `book_isbns` table that a trigger updates in the same transaction.
+
+Catalogue reads (`GET /books`, `GET /books/{id}`) are spread round-robin over the three replicas and fall back to the primary if none answers. Writes always go to the primary. The `X-Catalogue-Source` response header shows which database answered.
 
 ### 6.3 Campus Databases
 
@@ -418,6 +422,14 @@ This approach provides logical fragmentation by data ownership:
 - Physical inventory is separated by campus.
 
 The design avoids duplicating the global catalogue as independently managed campus datasets.
+
+**Partitioning inside the catalogue**
+
+The `books` table is declared `PARTITION BY RANGE (id)` with four partitions. Book ids are random UUIDs, so each partition holds about a quarter of the books (5,026 / 5,059 / 4,930 / 4,985 with the mock data). A lookup by id only reads one partition. To see the split:
+
+```sql
+SELECT tableoid::regclass AS partition, count(*) FROM books GROUP BY 1 ORDER BY 1;
+```
 
 ### 7.2 Users Database Replication
 
@@ -574,6 +586,8 @@ Two-phase commit (2PC) is a possible coordination strategy for operations that r
 
 For workflows where temporary inconsistency is acceptable, asynchronous coordination with reliable event delivery and reconciliation is preferred.
 
+**What is implemented.** Returns at another campus and availability updates use the asynchronous route (pending returns and an outbox, retried by the campus sync worker; receivers ignore duplicates). 2PC is used for one operation only: an admin permanently moving a copy to another campus (`POST /api/campuses/{x}/transfers`). The campus that owns the copy is the coordinator. It logs the transfer, marks the copy `TRANSFERRED` and runs `PREPARE TRANSACTION`, then asks the destination over HTTP to insert the copy with its own barcode and prepare too. If both vote yes, the decision is logged and both halves are committed with `COMMIT PREPARED`; otherwise both are rolled back. Each campus API still only connects to its own database. The sync worker finishes anything left half done: an undecided transfer is aborted after 30 seconds, a logged decision is retried until both campuses have it, and a destination holding a prepared half asks the owner what was decided. Transfers use a 2 second lock timeout and all other campus transactions a 3 second one, so nothing waits forever on a locked row.
+
 ## 11. Failure Handling and Recovery
 
 The distributed architecture is designed to isolate failures and support recovery.
@@ -617,6 +631,8 @@ The intended distributed workflow design includes:
 Database backup and restoration procedures should be part of the deployment and operational strategy.
 
 Backups should be stored independently of the database containers, and restoration procedures should be tested to ensure that data can be recovered after infrastructure failures.
+
+`make backup` (`infrastructure/scripts/backup.sh`) dumps the five writable databases with `pg_dump` into `backups/<timestamp>/`. `make restore BACKUP=backups/<timestamp>` stops the APIs and workers, restores with `pg_restore --clean` and starts them again; standbys and replicas follow through replication.
 
 ## 12. Frontend Architecture
 
@@ -680,6 +696,14 @@ They cover:
 - Nginx gateway configuration.
 - Gateway network isolation.
 - Gateway routing.
+- Loans against real Postgres: the one-open-loan index, concurrent borrows of one copy, outbox sync, cross-campus returns and lock timeouts.
+- 2PC copy transfers, including a locked copy.
+- Row-level security on loans, connected as the campus API's own role.
+- Catalogue partitions, ISBN uniqueness across partitions and read routing to the replicas.
+
+### Failure Tests
+
+`tests/failure/` stops real containers from the host and checks what happens: lending is refused without the Users API while search and returns still work; a return made while the owning campus is down is delivered later with the real hand-in time; catalogue reads fall back through the replicas; a transfer to a campus that is down rolls back; availability catches up at a campus that was down; and Users writes wait for the synchronous standby. Run them with `make test-failure` (they need Python and pytest on the host).
 
 ### 13.3 Test Execution
 
@@ -690,3 +714,40 @@ Run the backend test suite:
 ```bash
 make test-backend
 ```
+
+## 14. Running the Prototype
+
+```bash
+make up-build        # build and start everything (fresh volumes: docker compose down -v first)
+make seed            # load the mock data, asks for a password for the mock accounts
+```
+
+The mock data (`backend/shared/library_backend/mock_data.py`) is generated from a fixed seed: 6,000 users (5 admins, 15 librarians per campus, the rest students, about 2% blocked), 20,000 books, 50,000 copies (A 25,000, B 15,000, C 10,000) and about 117,000 loans over two years, of which 6,000 are open and about 300 overdue. Each service loads only its own database. Demo logins, all with the password given to `make seed`:
+
+| Account | Role |
+|---|---|
+| `admin@unilib.test` | Admin |
+| `librarian.a@unilib.test`, `librarian.b@unilib.test`, `librarian.c@unilib.test` | Librarian at campus A, B, C |
+| `student1@unilib.test` | Student with open loans at all three campuses, one overdue |
+
+The first admin on an empty database can also be made with `docker compose exec users-api python -m backend.users.create_admin <email>`. Admins create librarians with `POST /api/admin/users`, and every change to an account is written to the audit log (`GET /api/admin/audit`).
+
+## 15. References and Third-Party Software
+
+All application code in this repository was written for this project. No functions or larger pieces of code were copied from other sources. The prototype is built on these open-source projects, used as libraries or as Docker images:
+
+| Software | Used for | License |
+|---|---|---|
+| [PostgreSQL 17](https://www.postgresql.org/) (official `postgres:17` image) | All databases, streaming replication, partitioning, prepared transactions, row-level security | PostgreSQL License |
+| [Nginx](https://nginx.org/) | API gateway | BSD-2-Clause |
+| [FastAPI](https://fastapi.tiangolo.com/) 0.115 | HTTP APIs | MIT |
+| [Uvicorn](https://www.uvicorn.org/) 0.34 | ASGI server | BSD-3-Clause |
+| [SQLAlchemy](https://www.sqlalchemy.org/) 2.0 | Database access and table definitions | MIT |
+| [Pydantic](https://docs.pydantic.dev/) / pydantic-settings 2.8 | Request validation and settings | MIT |
+| [psycopg](https://www.psycopg.org/psycopg3/) 3.2 | PostgreSQL driver | LGPL-3.0 |
+| [argon2-cffi](https://argon2-cffi.readthedocs.io/) 23.1 | Password hashing (Argon2id) | MIT |
+| [PyJWT](https://pyjwt.readthedocs.io/) 2.10 | JWT access and service tokens | MIT |
+| [pytest](https://pytest.org/) 8.3, [HTTPX](https://www.python-httpx.org/) 0.28 | Tests | MIT, BSD-3-Clause |
+| [Docker](https://www.docker.com/) and Docker Compose | Running the stack | Apache-2.0 |
+
+The PostgreSQL documentation was the reference for streaming replication, `PREPARE TRANSACTION`, declarative partitioning and row-level security.

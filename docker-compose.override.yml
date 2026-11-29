@@ -6,9 +6,11 @@ services:
     restart: "no"
     entrypoint:
       - /bin/bash
-      - /scripts/create-users-api-role.sh
+      - -c
+      - /scripts/create-users-api-role.sh && /scripts/enable-sync-replication.sh
     environment:
       POSTGRES_HOST: users-db-primary
+      SYNC_STANDBY_NAME: users_standby
       POSTGRES_USER: ${USERS_DB_USER:?Set USERS_DB_USER}
       POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?Set USERS_DB_PASSWORD}
       POSTGRES_DB: ${USERS_DB_NAME:?Set USERS_DB_NAME}
@@ -16,8 +18,11 @@ services:
       USERS_API_DB_PASSWORD: ${USERS_API_DB_PASSWORD:?Set USERS_API_DB_PASSWORD}
     volumes:
       - ./database/users/primary/create-users-api-role.sh:/scripts/create-users-api-role.sh:ro
+      - ./database/users/primary/enable-sync-replication.sh:/scripts/enable-sync-replication.sh:ro
     depends_on:
       users-db-primary:
+        condition: service_healthy
+      users-db-standby:
         condition: service_healthy
     networks:
       - users_db_net
@@ -101,6 +106,8 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CATALOGUE_API_DB_USER:?Set CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD:?Set CATALOGUE_API_DB_PASSWORD}@catalogue-db-primary:5432/${CATALOGUE_DB_NAME:?Set CATALOGUE_DB_NAME}
+      # Read-only replicas; GET requests are spread over these.
+      CATALOGUE_READ_DATABASE_URLS: postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-a:5432/${CATALOGUE_DB_NAME},postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-b:5432/${CATALOGUE_DB_NAME},postgresql+psycopg://${CATALOGUE_API_DB_USER}:${CATALOGUE_API_DB_PASSWORD}@catalogue-db-replica-c:5432/${CATALOGUE_DB_NAME}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
@@ -164,9 +171,14 @@ services:
     environment:
       SERVICE_NAME: campus-a-api
       CAMPUS_ID: A
+      USERS_API_URL: http://users-api:8000
+      PEER_CAMPUS_URLS: B=http://campus-b-api:8000,C=http://campus-c-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}:${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}@campus-a-db:5432/${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
     expose:
       - "8000"
     depends_on:
@@ -185,6 +197,37 @@ services:
     networks:
       - gateway_net
       - campus_a_net
+      - intercampus_net
+
+  campus-a-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-a-worker
+    restart: unless-stopped
+    init: true
+    command:
+      - python
+      - -m
+      - backend.campus.workers.sync_worker
+    environment:
+      SERVICE_NAME: campus-a-worker
+      CAMPUS_ID: A
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_A_API_DB_USER:?Set CAMPUS_A_API_DB_USER}:${CAMPUS_A_API_DB_PASSWORD:?Set CAMPUS_A_API_DB_PASSWORD}@campus-a-db:5432/${CAMPUS_A_DB_NAME:?Set CAMPUS_A_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      PEER_CAMPUS_URLS: B=http://campus-b-api:8000,C=http://campus-c-api:8000
+    depends_on:
+      # The API creates the tables on startup.
+      campus-a-api:
+        condition: service_healthy
+    networks:
+      - campus_a_net
+      - intercampus_net
 
   campus-b-db-bootstrap:
     image: postgres:17
@@ -227,9 +270,14 @@ services:
     environment:
       SERVICE_NAME: campus-b-api
       CAMPUS_ID: B
+      USERS_API_URL: http://users-api:8000
+      PEER_CAMPUS_URLS: A=http://campus-a-api:8000,C=http://campus-c-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_B_API_DB_USER:?Set CAMPUS_B_API_DB_USER}:${CAMPUS_B_API_DB_PASSWORD:?Set CAMPUS_B_API_DB_PASSWORD}@campus-b-db:5432/${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
     expose:
       - "8000"
     depends_on:
@@ -248,6 +296,37 @@ services:
     networks:
       - gateway_net
       - campus_b_net
+      - intercampus_net
+
+  campus-b-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-b-worker
+    restart: unless-stopped
+    init: true
+    command:
+      - python
+      - -m
+      - backend.campus.workers.sync_worker
+    environment:
+      SERVICE_NAME: campus-b-worker
+      CAMPUS_ID: B
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_B_API_DB_USER:?Set CAMPUS_B_API_DB_USER}:${CAMPUS_B_API_DB_PASSWORD:?Set CAMPUS_B_API_DB_PASSWORD}@campus-b-db:5432/${CAMPUS_B_DB_NAME:?Set CAMPUS_B_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      PEER_CAMPUS_URLS: A=http://campus-a-api:8000,C=http://campus-c-api:8000
+    depends_on:
+      # The API creates the tables on startup.
+      campus-b-api:
+        condition: service_healthy
+    networks:
+      - campus_b_net
+      - intercampus_net
 
   campus-c-db-bootstrap:
     image: postgres:17
@@ -290,9 +369,14 @@ services:
     environment:
       SERVICE_NAME: campus-c-api
       CAMPUS_ID: C
+      USERS_API_URL: http://users-api:8000
+      PEER_CAMPUS_URLS: A=http://campus-a-api:8000,B=http://campus-b-api:8000
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${CAMPUS_C_API_DB_USER:?Set CAMPUS_C_API_DB_USER}:${CAMPUS_C_API_DB_PASSWORD:?Set CAMPUS_C_API_DB_PASSWORD}@campus-c-db:5432/${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
     expose:
       - "8000"
     depends_on:
@@ -311,3 +395,34 @@ services:
     networks:
       - gateway_net
       - campus_c_net
+      - intercampus_net
+
+  campus-c-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    image: library-system-backend:dev
+    container_name: library-campus-c-worker
+    restart: unless-stopped
+    init: true
+    command:
+      - python
+      - -m
+      - backend.campus.workers.sync_worker
+    environment:
+      SERVICE_NAME: campus-c-worker
+      CAMPUS_ID: C
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${CAMPUS_C_API_DB_USER:?Set CAMPUS_C_API_DB_USER}:${CAMPUS_C_API_DB_PASSWORD:?Set CAMPUS_C_API_DB_PASSWORD}@campus-c-db:5432/${CAMPUS_C_DB_NAME:?Set CAMPUS_C_DB_NAME}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      PEER_CAMPUS_URLS: A=http://campus-a-api:8000,B=http://campus-b-api:8000
+    depends_on:
+      # The API creates the tables on startup.
+      campus-c-api:
+        condition: service_healthy
+    networks:
+      - campus_c_net
+      - intercampus_net

@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.users.main import create_users_app
 from library_backend.config import Settings
+from library_backend.security.tokens import decode_access_token
 from library_backend.users.models import Base, User
 
 
@@ -65,6 +66,7 @@ def test_register_creates_student_and_normalizes_email():
         assert body["email"] == "student@example.com"
         assert body["role"] == "student"
         assert body["is_active"] is True
+        assert body["campus_id"] is None
         assert "password_hash" not in body
         assert "password" not in body
     finally:
@@ -266,6 +268,116 @@ def test_inactive_user_cannot_authenticate():
         )
 
         assert login_response.status_code == 401
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def test_register_accepts_optional_campus():
+    client, engine = create_test_client()
+
+    try:
+        response = client.post(
+            "/api/auth/register",
+            json={
+                "email": "student@example.com",
+                "password": "correct-horse-battery-staple",
+                "campus_id": "B",
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["campus_id"] == "B"
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def test_register_rejects_unknown_campus():
+    client, engine = create_test_client()
+
+    try:
+        response = client.post(
+            "/api/auth/register",
+            json={
+                "email": "student@example.com",
+                "password": "correct-horse-battery-staple",
+                "campus_id": "D",
+            },
+        )
+
+        assert response.status_code == 422
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def test_login_token_has_no_campus_claim_without_campus():
+    client, engine = create_test_client()
+
+    try:
+        register_user(client)
+
+        response = client.post(
+            "/api/auth/login",
+            json={
+                "email": "student@example.com",
+                "password": "correct-horse-battery-staple",
+            },
+        )
+
+        payload = decode_access_token(
+            response.json()["access_token"],
+            client.app.state.settings,
+        )
+
+        assert "campus" not in payload
+        assert response.json()["user"]["campus_id"] is None
+    finally:
+        client.close()
+        engine.dispose()
+
+
+def test_librarian_login_token_contains_campus_claim():
+    client, engine = create_test_client()
+
+    try:
+        register_user(client, "librarian@example.com")
+
+        with client.app.state.session_factory() as session:
+            user = session.query(User).filter_by(
+                email="librarian@example.com"
+            ).one()
+            user.role = "librarian"
+            user.campus_id = "A"
+            session.commit()
+
+        response = client.post(
+            "/api/auth/login",
+            json={
+                "email": "librarian@example.com",
+                "password": "correct-horse-battery-staple",
+            },
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        payload = decode_access_token(
+            body["access_token"],
+            client.app.state.settings,
+        )
+
+        assert payload["role"] == "librarian"
+        assert payload["campus"] == "A"
+        assert body["user"]["campus_id"] == "A"
+
+        me_response = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {body['access_token']}"},
+        )
+
+        assert me_response.status_code == 200
+        assert me_response.json()["campus_id"] == "A"
     finally:
         client.close()
         engine.dispose()
