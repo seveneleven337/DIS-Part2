@@ -13,6 +13,15 @@ from library_backend.database import (
 )
 
 
+DOCUMENTATION_PATHS = {
+    "users-api": "users",
+    "catalogue-api": "catalogue",
+    "campus-a-api": "campus-a",
+    "campus-b-api": "campus-b",
+    "campus-c-api": "campus-c",
+}
+
+
 def create_app(
     settings: Settings | None = None,
     engine: Engine | None = None,
@@ -40,10 +49,26 @@ def create_app(
         if owns_engine and database_engine is not None:
             database_engine.dispose()
 
+    documentation_suffix = DOCUMENTATION_PATHS.get(
+        application_settings.service_name
+    )
+
+    if documentation_suffix:
+        docs_url = f"/docs/{documentation_suffix}"
+        redoc_url = f"/redoc/{documentation_suffix}"
+        openapi_url = f"/openapi/{documentation_suffix}.json"
+    else:
+        docs_url = "/docs"
+        redoc_url = "/redoc"
+        openapi_url = "/openapi.json"
+
     app = FastAPI(
         title=application_settings.service_name,
         version="0.1.0",
         lifespan=lifespan,
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
     )
 
     app.state.settings = application_settings
