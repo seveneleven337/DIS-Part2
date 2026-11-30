@@ -25,6 +25,7 @@ from backend.users.schemas import (
     ProfileUpdate,
     RegisterRequest,
     TokenResponse,
+    UserPage,
     UserResponse,
 )
 
@@ -175,6 +176,21 @@ def update_me(
     return _commit_user(session, user)
 
 
+@router.get("/users/lookup", response_model=UserResponse)
+def lookup_user_by_email(
+    email: str = Query(min_length=5, max_length=320),
+    _: User = Depends(require_permission(Permission.USERS_READ)),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """Find an account by exact email, so a librarian can lend without the id. Staff only."""
+    user = session.scalar(select(User).where(User.email == email.strip().lower()))
+
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    return user
+
+
 @router.get(
     "/users/{user_id}/eligibility",
     response_model=EligibilityResponse,
@@ -261,6 +277,61 @@ def admin_create_user(
     )
 
     return _commit_user(session, user)
+
+
+@admin_router.get("/users", response_model=UserPage)
+def admin_list_users(
+    q: str | None = Query(default=None, min_length=1, max_length=320, description="Part of an email."),
+    role: str | None = Query(default=None, pattern="^(student|librarian|admin)$"),
+    campus_id: str | None = Query(default=None, pattern="^[ABC]$"),
+    is_active: bool | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> UserPage:
+    """List accounts, filtered by email, role, campus or active flag. Admins only."""
+    statement = select(User)
+
+    if q:
+        statement = statement.where(User.email.contains(q.strip().lower(), autoescape=True))
+
+    if role:
+        statement = statement.where(User.role == role)
+
+    if campus_id:
+        statement = statement.where(User.campus_id == campus_id)
+
+    if is_active is not None:
+        statement = statement.where(User.is_active.is_(is_active))
+
+    total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
+    users = session.scalars(
+        statement.order_by(User.email).offset((page - 1) * page_size).limit(page_size)
+    ).all()
+
+    return UserPage(
+        items=[UserResponse.model_validate(user) for user in users],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=ceil(total / page_size) if total else 0,
+    )
+
+
+@admin_router.get("/users/{user_id}", response_model=UserResponse)
+def admin_get_user(
+    user_id: UUID,
+    _: User = Depends(require_permission(Permission.USERS_MANAGE)),
+    session: Session = Depends(get_db_session),
+) -> User:
+    """One account by id. Admins only."""
+    user = session.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    return user
 
 
 @admin_router.patch("/users/{user_id}", response_model=UserResponse)

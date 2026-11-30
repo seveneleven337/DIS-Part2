@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -342,3 +344,79 @@ def test_profile_cannot_change_role_or_campus(client):
     response = update_me(client, student, current_password=PASSWORD, role="admin")
 
     assert response.status_code == 422
+
+
+def list_users(client, caller, **params):
+    return client.get("/api/admin/users", params=params, headers=bearer(client, caller))
+
+
+def test_admin_lists_users_with_filters(client, admin):
+    add_user(client, "lib.a@example.com", "librarian", "A")
+    add_user(client, "lib.b@example.com", "librarian", "B")
+    add_user(client, "blocked@example.com", is_active=False)
+    add_user(client, "student@example.com")
+
+    everyone = list_users(client, admin).json()
+    assert everyone["total"] == 5
+    assert [u["email"] for u in everyone["items"]] == sorted(u["email"] for u in everyone["items"])
+    assert "password_hash" not in everyone["items"][0]
+
+    assert [u["email"] for u in list_users(client, admin, role="librarian", campus_id="B").json()["items"]] == ["lib.b@example.com"]
+    assert [u["email"] for u in list_users(client, admin, is_active=False).json()["items"]] == ["blocked@example.com"]
+    assert list_users(client, admin, q="LIB.").json()["total"] == 2
+
+
+def test_user_list_pages(client, admin):
+    for n in range(5):
+        add_user(client, f"s{n}@example.com")
+
+    page = list_users(client, admin, page=2, page_size=4).json()
+
+    assert page["total"] == 6
+    assert page["pages"] == 2
+    assert len(page["items"]) == 2
+
+
+def test_user_list_rejects_bad_filters(client, admin):
+    assert list_users(client, admin, role="service").status_code == 422
+    assert list_users(client, admin, campus_id="D").status_code == 422
+
+
+@pytest.mark.parametrize("role", ["student", "librarian"])
+def test_only_admins_list_users(client, role):
+    caller = add_user(client, f"{role}@example.com", role, "A")
+
+    assert list_users(client, caller).status_code == 403
+    assert client.get(f"/api/admin/users/{caller.id}", headers=bearer(client, caller)).status_code == 403
+
+
+def test_admin_gets_one_user(client, admin):
+    student = add_user(client, "s@example.com")
+
+    response = client.get(f"/api/admin/users/{student.id}", headers=bearer(client, admin))
+
+    assert response.json()["email"] == "s@example.com"
+    assert client.get(f"/api/admin/users/{uuid4()}", headers=bearer(client, admin)).status_code == 404
+
+
+def test_staff_look_up_a_user_by_email(client, admin):
+    librarian = add_user(client, "lib@example.com", "librarian", "A")
+    student = add_user(client, "s@example.com")
+
+    for caller in (librarian, admin):
+        response = client.get(
+            "/api/auth/users/lookup", params={"email": " S@Example.com "}, headers=bearer(client, caller)
+        )
+        assert response.status_code == 200
+        assert response.json()["id"] == str(student.id)
+
+    missing = client.get("/api/auth/users/lookup", params={"email": "x@example.com"}, headers=bearer(client, admin))
+    assert missing.status_code == 404
+
+
+def test_students_cannot_look_up_users(client):
+    student = add_user(client, "s@example.com")
+
+    response = client.get("/api/auth/users/lookup", params={"email": "s@example.com"}, headers=bearer(client, student))
+
+    assert response.status_code == 403
