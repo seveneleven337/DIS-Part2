@@ -15,7 +15,28 @@ x-postgres-common: &postgres-common
     start_period: 10s
 
 services:
+  # FRONTEND
+  # --------------------------------------------------
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: library-system-frontend:latest
+    container_name: library-frontend
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: 3000
+    expose:
+      - "3000"
+    networks:
+      - gateway_net
+      
   # --------------------------------------------------
   # API GATEWAY
   # --------------------------------------------------
