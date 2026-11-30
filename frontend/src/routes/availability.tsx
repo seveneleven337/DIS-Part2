@@ -33,9 +33,12 @@ function Availability() {
   const book = catalog[0];
   const status = (r: (typeof rows)[number]) =>
     r.total === 0 ? <Badge tone="muted">Unavailable</Badge> : r.available > 0 ? <Badge tone="success">Available</Badge> : <Badge tone="warning">Borrowed</Badge>;
+
   return (
-    <AppShell role="student" user={{ name: "Emma Virtanen", role: "Student" }} campus={LOCAL}
-      title="Global book availability" subtitle="Compare physical copies of a catalog title across all campuses.">
+    <AppShell
+      title="Global book availability"
+      subtitle="Compare physical copies of a catalog title across all campuses."
+    >
       <div className="flex gap-2">
         <SearchInput placeholder="Search by title, author, or ISBN…" value={book.title} />
         <Btn>Search</Btn>
@@ -56,12 +59,18 @@ function Availability() {
         </Card>
 
         <Card className="xl:col-span-2">
-          <CardHeader title="Availability by campus" desc="Select a campus to see its available copies."
-            right={<span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><RefreshCw className="h-3.5 w-3.5" />Remote data synced asynchronously</span>} />
+          <CardHeader
+            title="Availability by campus"
+            desc="Select a campus to see its available copies."
+            right={<span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><RefreshCw className="h-3.5 w-3.5" />Remote data synced asynchronously</span>}
+          />
           <Table head={["Campus", "Total", "Available", "Borrowed", "Status", "Last sync"]}>
             {rows.map((r) => (
-              <tr key={r.campus} onClick={() => setSel(r.campus)}
-                className={`cursor-pointer ${sel === r.campus ? "bg-accent/60" : "hover:bg-muted/40"}`}>
+              <tr
+                key={r.campus}
+                onClick={() => setSel(r.campus)}
+                className={`cursor-pointer ${sel === r.campus ? "bg-accent/60" : "hover:bg-muted/40"}`}
+              >
                 <td className={td}>
                   <div className="flex items-center gap-2 font-medium">
                     <MapPin className="h-3.5 w-3.5 text-muted-foreground" />{r.campus}
@@ -87,7 +96,10 @@ function Availability() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title={`Available copies at ${sel}`} desc={sel === LOCAL ? "Local inventory — real-time." : "Remote inventory — snapshot from last sync."} />
+        <CardHeader
+          title={`Available copies at ${sel}`}
+          desc={sel === LOCAL ? "Local inventory — real-time." : "Remote inventory — snapshot from last sync."}
+        />
         {copies[sel]?.length ? (
           <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
             {copies[sel].map((c) => (

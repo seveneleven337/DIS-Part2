@@ -751,3 +751,11 @@ All application code in this repository was written for this project. No functio
 | [Docker](https://www.docker.com/) and Docker Compose | Running the stack | Apache-2.0 |
 
 The PostgreSQL documentation was the reference for streaming replication, `PREPARE TRANSACTION`, declarative partitioning and row-level security.
+
+
+###### test users 
+student@library.com	Student	A	testtesttest
+librarian.a@library.com	Librarian	A	testtesttest
+librarian.b@library.com	Librarian	B	testtesttest
+librarian.c@library.com	Librarian	C	testtesttest
+admin@library.com	Admin	—	testtesttest

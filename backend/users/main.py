@@ -1,11 +1,14 @@
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
 from fastapi import FastAPI
+from sqlalchemy.orm import Session
 
 from library_backend.application import create_app
 from library_backend.users.models import Base
 from backend.users.routes import admin_router, router
+from backend.users.seed import DEMO_PASSWORD, seed_users
 
 
 def create_users_app(
@@ -21,6 +24,14 @@ def create_users_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if application.state.engine is not None:
             Base.metadata.create_all(bind=application.state.engine)
+
+            if os.getenv("SERVICE_NAME") == "users-api":
+                with Session(application.state.engine) as session:
+                    inserted = seed_users(session, DEMO_PASSWORD)
+
+                print(
+                    f"Users demo seed completed: {inserted} users inserted."
+                )
 
         async with original_lifespan(application):
             yield

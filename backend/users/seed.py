@@ -1,17 +1,10 @@
-"""Load the mock users into the Users DB.
-
-    docker compose exec -e SEED_PASSWORD users-api python -m backend.users.seed
-
-Every mock account gets the password in SEED_PASSWORD (at least 12
-characters), hashed once with Argon2. Demo accounts: see
-library_backend/mock_data.py (admin@unilib.test, librarian.a@unilib.test,
-student1@unilib.test, ...). Running it again does nothing.
-"""
+"""Load mock users and permanent demo accounts into the Users DB."""
 
 import os
 import sys
+from uuid import uuid5, NAMESPACE_URL
 
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from library_backend import mock_data
@@ -21,53 +14,126 @@ from library_backend.security.passwords import hash_password
 from library_backend.users.models import AuditLog, Base, User
 
 
+DEMO_PASSWORD = "testtesttest"
+
+DEMO_ACCOUNTS = (
+    {
+        "email": "student@library.com",
+        "role": "student",
+        "campus_id": "A",
+    },
+    {
+        "email": "librarian.a@library.com",
+        "role": "librarian",
+        "campus_id": "A",
+    },
+    {
+        "email": "librarian.b@library.com",
+        "role": "librarian",
+        "campus_id": "B",
+    },
+    {
+        "email": "librarian.c@library.com",
+        "role": "librarian",
+        "campus_id": "C",
+    },
+    {
+        "email": "admin@library.com",
+        "role": "admin",
+        "campus_id": None,
+    },
+)
+
+
 def seed_users(session: Session, password: str) -> int:
-    """Insert all mock users.
+    """Insert missing mock users and permanent demo accounts."""
 
-    Input: a session on the Users DB and the shared password.
-    Output: how many users were inserted (0 if they were already there).
-    """
-    if session.get(User, mock_data.users()[0].id) is not None:
-        return 0
+    mock_users = mock_data.users()
 
-    password_hash = hash_password(password)
     rows = [
         {
             "id": user.id,
             "email": user.email,
-            "password_hash": password_hash,
+            "password_hash": None,
             "role": user.role,
             "campus_id": user.campus_id,
             "is_active": user.is_active,
         }
-        for user in mock_data.users()
+        for user in mock_users
     ]
 
-    session.execute(insert(User), rows)
-    session.add(
-        AuditLog(action="MOCK_DATA_LOADED", details={"users": len(rows), "seed": mock_data.SEED})
+    for account in DEMO_ACCOUNTS:
+        rows.append(
+            {
+                "id": uuid5(
+                    NAMESPACE_URL,
+                    f"library-demo-user:{account['email']}",
+                ),
+                "email": account["email"],
+                "password_hash": None,
+                "role": account["role"],
+                "campus_id": account["campus_id"],
+                "is_active": True,
+            }
+        )
+
+    emails = [row["email"] for row in rows]
+
+    existing_emails = set(
+        session.scalars(
+            select(User.email).where(User.email.in_(emails))
+        ).all()
     )
+
+    missing_rows = [
+        row for row in rows
+        if row["email"] not in existing_emails
+    ]
+
+    if not missing_rows:
+        return 0
+
+    password_hash = hash_password(password)
+
+    for row in missing_rows:
+        row["password_hash"] = password_hash
+
+    session.execute(insert(User), missing_rows)
+
+    session.add(
+        AuditLog(
+            action="DEMO_DATA_LOADED",
+            details={
+                "users_inserted": len(missing_rows),
+                "mock_users": len(mock_users),
+                "permanent_demo_accounts": len(DEMO_ACCOUNTS),
+                "seed": mock_data.SEED,
+            },
+        )
+    )
+
     session.commit()
 
-    return len(rows)
+    return len(missing_rows)
 
 
 def main() -> int:
-    password = os.environ.get("SEED_PASSWORD", "")
-
-    if len(password) < 12:
-        print("Set SEED_PASSWORD (12+ characters) for the mock accounts.", file=sys.stderr)
-        return 1
-
     settings = get_settings()
     engine = create_database_engine(settings.database_url_value)
+
     Base.metadata.create_all(bind=engine)
 
-    with Session(engine) as session:
-        count = seed_users(session, password)
+    try:
+        with Session(engine) as session:
+            count = seed_users(session, DEMO_PASSWORD)
+    finally:
+        engine.dispose()
 
-    engine.dispose()
-    print(f"Users: inserted {count}." if count else "Users: already seeded, nothing to do.")
+    print(
+        f"Users: inserted {count}."
+        if count
+        else "Users: already seeded, nothing to do."
+    )
 
     return 0
 
