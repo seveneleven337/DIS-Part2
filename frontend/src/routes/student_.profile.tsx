@@ -1,56 +1,110 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Mail, MapPin, GraduationCap, IdCard, Bell } from "lucide-react";
-import { AppShell, Card, CardHeader, Badge, Btn } from "@/components/ui-kit";
-import { campuses } from "@/lib/library-data";
+import { Mail, MapPin, ShieldCheck, CalendarDays } from "lucide-react";
+import { AppShell, Card, CardHeader, Badge } from "@/components/ui-kit";
+import { useAuth } from "@/lib/auth/auth-context";
 
 export const Route = createFileRoute("/student_/profile")({
-  head: () => ({ meta: [
-    { title: "Profile — Aalto Commons" },
-    { name: "description", content: "Your library account details and preferences." },
-    { property: "og:title", content: "Profile — Aalto Commons" },
-    { property: "og:description", content: "Manage your library account." },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Profile — Aalto Commons" },
+      {
+        name: "description",
+        content: "View your library account details.",
+      },
+      { property: "og:title", content: "Profile — Aalto Commons" },
+      {
+        property: "og:description",
+        content: "View your library account details.",
+      },
+    ],
+  }),
   component: Page,
 });
 
-const field = "w-full rounded-md border bg-card px-3 py-2.5 text-sm outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/20";
-
 function Page() {
+  const { user } = useAuth();
+
+  const campusLabel = user?.campus_id ? `Campus ${user.campus_id}` : "No campus assigned";
+
+  const createdAt = user?.created_at
+    ? new Date(user.created_at).toLocaleDateString()
+    : "Not available";
+
   return (
-    <AppShell role="student" user={{ name: "Emma Virtanen", role: "Student" }} campus="North Campus"
-      title="Profile" subtitle="Your account is shared across all campus libraries.">
+    <AppShell
+      role="student"
+      title="Profile"
+      subtitle="Your account information registered in the library system."
+    >
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="p-6">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">EV</div>
-            <div className="mt-4 font-display text-lg font-semibold">Emma Virtanen</div>
-            <div className="text-sm text-muted-foreground">Student · Computer Science</div>
-            <div className="mt-3"><Badge tone="success">Account active</Badge></div>
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">
+              {user?.email?.charAt(0).toUpperCase() ?? "?"}
+            </div>
+            <div className="mt-4 font-display text-lg font-semibold">
+              {user?.email ?? "Account"}
+            </div>
+            <div className="text-sm text-muted-foreground">{user?.role ?? "Role unavailable"}</div>
+            <div className="mt-3">
+              {user?.is_active ? (
+                <Badge tone="success">Account active</Badge>
+              ) : (
+                <Badge tone="danger">Account inactive</Badge>
+              )}
+            </div>
           </div>
-          <ul className="mt-6 space-y-3 border-t pt-5 text-sm">
-            <li className="flex items-center gap-3"><Mail className="h-4 w-4 text-muted-foreground" />emma.virtanen@uni.fi</li>
-            <li className="flex items-center gap-3"><IdCard className="h-4 w-4 text-muted-foreground" />Library card <span className="font-mono">LC-204817</span></li>
-            <li className="flex items-center gap-3"><MapPin className="h-4 w-4 text-muted-foreground" />Home campus: North Campus</li>
-            <li className="flex items-center gap-3"><GraduationCap className="h-4 w-4 text-muted-foreground" />Enrolled until Jul 2028</li>
+
+          <ul className="mt-6 space-y-4 border-t pt-5 text-sm">
+            <li className="flex items-center gap-3">
+              <Mail className="h-4 w-4 text-muted-foreground" />
+              <span className="break-all">{user?.email ?? "Unavailable"}</span>
+            </li>
+            <li className="flex items-center gap-3">
+              <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+              <span>Role: {user?.role ?? "Unavailable"}</span>
+            </li>
+            <li className="flex items-center gap-3">
+              <MapPin className="h-4 w-4 text-muted-foreground" />
+              <span>{campusLabel}</span>
+            </li>
+            <li className="flex items-center gap-3">
+              <CalendarDays className="h-4 w-4 text-muted-foreground" />
+              <span>Registered: {createdAt}</span>
+            </li>
           </ul>
         </Card>
+
         <Card className="xl:col-span-2">
-          <CardHeader title="Personal information" desc="Name and email are managed by the university directory." />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <label className="text-sm"><span className="mb-1.5 block text-muted-foreground">Full name</span><input className={`${field} bg-muted`} defaultValue="Emma Virtanen" disabled /></label>
-            <label className="text-sm"><span className="mb-1.5 block text-muted-foreground">University email</span><input className={`${field} bg-muted`} defaultValue="emma.virtanen@uni.fi" disabled /></label>
-            <label className="text-sm"><span className="mb-1.5 block text-muted-foreground">Phone</span><input className={field} defaultValue="+358 40 123 4567" /></label>
-            <label className="text-sm"><span className="mb-1.5 block text-muted-foreground">Home campus</span>
-              <select className={field} defaultValue="north">{campuses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-            </label>
+          <CardHeader
+            title="Account information"
+            desc="Information provided by the authentication service."
+            right={<Badge tone="muted">Backend data</Badge>}
+          />
+          <div className="space-y-5 p-5">
+            <div>
+              <div className="text-xs text-muted-foreground">Email address</div>
+              <div className="mt-1 break-all text-sm font-medium">
+                {user?.email ?? "Unavailable"}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Account role</div>
+              <div className="mt-1 text-sm font-medium">{user?.role ?? "Unavailable"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Campus ID</div>
+              <div className="mt-1 text-sm font-medium">{user?.campus_id ?? "Not assigned"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Account ID</div>
+              <div className="mt-1 break-all font-mono text-xs">{user?.id ?? "Unavailable"}</div>
+            </div>
+            <p className="border-t pt-4 text-xs text-muted-foreground">
+              Profile editing and notification preferences are not currently supported by the
+              connected profile interface.
+            </p>
           </div>
-          <CardHeader title="Notifications" desc="How we remind you about due dates." />
-          <div className="space-y-3 p-5 text-sm">
-            {["Email me 3 days before a loan is due", "Email me when a reserved book is ready", "Weekly summary of my loans"].map((t, i) => (
-              <label key={t} className="flex items-center gap-3"><input type="checkbox" defaultChecked={i < 2} className="h-4 w-4 accent-[var(--primary)]" /><Bell className="h-4 w-4 text-muted-foreground" />{t}</label>
-            ))}
-          </div>
-          <div className="flex justify-end gap-2 border-t px-5 py-4"><Btn variant="outline">Cancel</Btn><Btn>Save changes</Btn></div>
         </Card>
       </div>
     </AppShell>

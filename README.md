@@ -759,3 +759,14 @@ librarian.a@library.com	Librarian	A	testtesttest
 librarian.b@library.com	Librarian	B	testtesttest
 librarian.c@library.com	Librarian	C	testtesttest
 admin@library.com	Admin	—	testtesttest
+
+
+##### Load seeds
+
+docker compose exec catalogue-api python -m backend.catalogue.seed
+
+docker compose exec campus-a-api python -m backend.campus.seed
+
+docker compose exec campus-b-api python -m backend.campus.seed
+
+docker compose exec campus-c-api python -m backend.campus.seed

@@ -1,4 +1,3 @@
-
 import { getAccessToken } from "@/lib/auth/session";
 
 const API_BASE_URL = import.meta.env["VITE_API_BASE_URL"] ?? "";
@@ -20,15 +19,8 @@ type ApiRequestOptions = Omit<RequestInit, "headers"> & {
   authenticated?: boolean;
 };
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions = {},
-): Promise<T> {
-  const {
-    authenticated = true,
-    headers: initialHeaders,
-    ...requestOptions
-  } = options;
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const { authenticated = true, headers: initialHeaders, ...requestOptions } = options;
 
   const headers = new Headers(initialHeaders);
 
@@ -73,9 +65,7 @@ export async function apiRequest<T>(
         : responseBody;
 
     const message =
-      typeof detail === "string"
-        ? detail
-        : `The request failed with status ${response.status}.`;
+      typeof detail === "string" ? detail : `The request failed with status ${response.status}.`;
 
     throw new ApiError(response.status, message, detail);
   }

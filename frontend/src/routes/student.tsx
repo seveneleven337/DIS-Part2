@@ -1,82 +1,227 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { MapPin } from "lucide-react";
-import { AppShell, Card, CardHeader, Badge, SearchInput, Table, td } from "@/components/ui-kit";
-import { catalog, campusName } from "@/lib/library-data";
+import { BookOpen, BookMarked, Search, ChevronLeft, ChevronRight } from "lucide-react";
+
+import {
+  AppShell,
+  Card,
+  CardHeader,
+  Badge,
+  Table,
+  SearchInput,
+  Btn,
+  td,
+} from "@/components/ui-kit";
+import { ApiError } from "@/lib/api/client";
+import { searchBooks, type Book, type BookListResponse } from "@/lib/api/catalogue";
 
 export const Route = createFileRoute("/student")({
   head: () => ({
     meta: [
       { title: "Student Dashboard — Aalto Commons" },
-      { name: "description", content: "Search the catalog and track your active library loans." },
+      {
+        name: "description",
+        content: "Search the catalog and track your library loans.",
+      },
       { property: "og:title", content: "Student Dashboard — Aalto Commons" },
-      { property: "og:description", content: "Search books across campuses and manage your loans." },
+      {
+        property: "og:description",
+        content: "Search books and manage your library loans.",
+      },
     ],
   }),
   component: Student,
 });
 
-const loans = [
-  { title: "Designing Data-Intensive Applications", copy: "TECH-0412", campus: "Tech Campus", due: "Nov 14, 2026", status: "Active" },
-  { title: "Principles of Economics", copy: "NOR-1187", campus: "North Campus", due: "Nov 9, 2026", status: "Due soon" },
-  { title: "Distributed Systems", copy: "CEN-0093", campus: "Central Campus", due: "Nov 2, 2026", status: "Overdue" },
-];
+function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+
+  return "Could not load the catalog. Please try again.";
+}
 
 function Student() {
-  const [q, setQ] = useState("");
-  const results = catalog.filter((b) => `${b.title} ${b.author} ${b.isbn} ${b.genre}`.toLowerCase().includes(q.toLowerCase()));
+  const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<BookListResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadBooks() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = await searchBooks({
+          q: submittedQuery,
+          page,
+          page_size: 10,
+        });
+
+        if (active) {
+          setResult(response);
+        }
+      } catch (requestError) {
+        if (active) {
+          setError(getErrorMessage(requestError));
+          setResult(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadBooks();
+
+    return () => {
+      active = false;
+    };
+  }, [submittedQuery, page]);
+
+  function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setSubmittedQuery(query.trim());
+  }
+
+  function changePage(nextPage: number) {
+    if (nextPage < 1 || (result && nextPage > result.pages)) {
+      return;
+    }
+
+    setPage(nextPage);
+  }
+
   return (
-    <AppShell role="student" user={{ name: "Emma Virtanen", role: "Student" }} campus="North Campus"
-      title="Welcome back, Emma" subtitle="You have 3 active loans. One is overdue — please return it to Central Campus.">
+    <AppShell
+      role="student"
+      title="Student dashboard"
+      subtitle="Search the shared catalog and manage your library loans."
+    >
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Book catalog" desc="Shared catalog across all campuses. Copy counts reflect each campus's own inventory." />
-          <div className="border-b p-4"><SearchInput placeholder="Search by title, author, ISBN, or genre…" value={q} onChange={setQ} /></div>
-          <Table head={["Title", "ISBN", "Availability", "Available at"]}>
-            {results.map((b) => {
-              const at = Object.entries(b.campuses).filter(([, n]) => n > 0);
-              const total = at.reduce((s, [, n]) => s + n, 0);
-              return (
-                <tr key={b.isbn} className="hover:bg-muted/40">
+          <CardHeader
+            title="Book catalog"
+            desc="Search bibliographic records available across the library network."
+            right={
+              <Badge tone={error ? "danger" : "success"}>{error ? "Error" : "Connected"}</Badge>
+            }
+          />
+
+          <form onSubmit={handleSearch} className="flex gap-2 border-b p-4">
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder="Search by title, author, ISBN, publisher, or subject…"
+            />
+            <Btn type="submit" disabled={loading}>
+              <Search className="h-4 w-4" />
+              Search
+            </Btn>
+          </form>
+
+          {error && (
+            <div className="border-b px-5 py-4 text-sm text-destructive" role="alert">
+              {error}
+            </div>
+          )}
+
+          <Table head={["Title", "Author", "ISBN", "Language"]}>
+            {loading ? (
+              <tr>
+                <td className={td} colSpan={4}>
+                  <div className="py-8 text-center text-sm text-muted-foreground">
+                    Loading catalog…
+                  </div>
+                </td>
+              </tr>
+            ) : result && result.items.length > 0 ? (
+              result.items.map((book: Book) => (
+                <tr key={book.id}>
                   <td className={td}>
-                    <div className="font-medium">{b.title}</div>
-                    <div className="text-xs text-muted-foreground">{b.author} · {b.genre}</div>
+                    <div className="font-medium">{book.title}</div>
+                    {book.subtitle && (
+                      <div className="mt-1 text-xs text-muted-foreground">{book.subtitle}</div>
+                    )}
                   </td>
-                  <td className={`${td} font-mono text-xs text-muted-foreground`}>{b.isbn}</td>
-                  <td className={td}>{total > 0 ? <Badge tone="success">{total} available</Badge> : <Badge tone="danger">Unavailable</Badge>}</td>
-                  <td className={td}>
-                    <div className="flex flex-wrap gap-1">
-                      {at.length ? at.map(([c, n]) => (
-                        <span key={c} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${c === "north" ? "border-primary/40 bg-info-soft text-primary" : ""}`}>
-                          <MapPin className="h-3 w-3" />{campusName(c).replace(" Campus", "")} · {n}
-                        </span>
-                      )) : <span className="text-xs text-muted-foreground">—</span>}
-                    </div>
-                  </td>
+                  <td className={td}>{book.authors.join(", ") || "—"}</td>
+                  <td className={td}>{book.isbn || "—"}</td>
+                  <td className={td}>{book.language}</td>
                 </tr>
-              );
-            })}
+              ))
+            ) : (
+              <tr>
+                <td className={td} colSpan={4}>
+                  <div className="flex flex-col items-center gap-2 py-8 text-center">
+                    <BookOpen className="h-7 w-7 text-muted-foreground" />
+                    <span className="font-medium">No books found</span>
+                    <span className="text-xs text-muted-foreground">
+                      {submittedQuery
+                        ? "Try a different search term."
+                        : "There are no catalog records to display."}
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            )}
           </Table>
+
+          <div className="flex items-center justify-between border-t px-5 py-3">
+            <span className="text-xs text-muted-foreground">
+              {result
+                ? `${result.total} book(s) · Page ${result.page} of ${result.pages}`
+                : "Catalog results"}
+            </span>
+
+            <div className="flex gap-2">
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={loading || page <= 1}
+                onClick={() => changePage(page - 1)}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Btn>
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={loading || !result || page >= result.pages}
+                onClick={() => changePage(page + 1)}
+                aria-label="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Btn>
+            </div>
+          </div>
+
           <div className="border-t px-5 py-3 text-xs text-muted-foreground">
-            Highlighted = your home campus. <Link to="/availability" className="text-primary hover:underline">Compare availability across campuses →</Link>
+            <Link to="/availability" className="text-primary hover:underline">
+              Compare availability across campuses
+            </Link>
           </div>
         </Card>
+
         <Card>
-          <CardHeader title="My active loans" desc="Each loan stays with the campus where it was issued." />
-          <ul className="divide-y">
-            {loans.map((l) => (
-              <li key={l.copy} className="px-5 py-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="text-sm font-medium">{l.title}</div>
-                  <Badge tone={l.status === "Overdue" ? "danger" : l.status === "Due soon" ? "warning" : "success"}>{l.status}</Badge>
-                </div>
-                <div className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
-                  <MapPin className="h-3 w-3" />{l.campus} · Copy <span className="font-mono">{l.copy}</span>
-                </div>
-                <div className="mt-1 text-xs">Due <span className="font-medium">{l.due}</span></div>
-              </li>
-            ))}
-          </ul>
+          <CardHeader
+            title="My active loans"
+            desc="Books currently borrowed by your account."
+            right={<Badge tone="muted">Not connected</Badge>}
+          />
+          <div className="flex flex-col items-center gap-2 p-8 text-center">
+            <BookMarked className="h-7 w-7 text-muted-foreground" />
+            <span className="font-medium">Loan data is not connected</span>
+            <span className="text-xs text-muted-foreground">
+              Your active loans will appear here in a later integration step.
+            </span>
+          </div>
         </Card>
       </div>
     </AppShell>

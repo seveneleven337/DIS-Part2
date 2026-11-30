@@ -1,8 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
-import {
-  clearAccessToken,
-  setAccessToken,
-} from "@/lib/auth/session";
+import { clearAccessToken, setAccessToken } from "@/lib/auth/session";
 
 export type CampusId = "A" | "B" | "C";
 
@@ -35,10 +32,7 @@ export interface ProfileUpdateRequest {
   new_password?: string;
 }
 
-export async function login(
-  email: string,
-  password: string,
-): Promise<User> {
+export async function login(email: string, password: string): Promise<User> {
   const response = await apiRequest<LoginResponse>("/api/auth/login", {
     method: "POST",
     authenticated: false,
@@ -54,9 +48,7 @@ export async function getCurrentUser(): Promise<User> {
   return apiRequest<User>("/api/auth/me");
 }
 
-export async function register(
-  payload: RegisterRequest,
-): Promise<User> {
+export async function register(payload: RegisterRequest): Promise<User> {
   return apiRequest<User>("/api/auth/register", {
     method: "POST",
     authenticated: false,
@@ -64,9 +56,7 @@ export async function register(
   });
 }
 
-export async function updateProfile(
-  payload: ProfileUpdateRequest,
-): Promise<User> {
+export async function updateProfile(payload: ProfileUpdateRequest): Promise<User> {
   return apiRequest<User>("/api/auth/me", {
     method: "PATCH",
     body: JSON.stringify(payload),

@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import {
   getCurrentUser,
@@ -78,15 +71,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(
-    async (email: string, password: string): Promise<User> => {
-      const authenticatedUser = await loginRequest(email, password);
-      setUser(authenticatedUser);
-      setStatus("authenticated");
-      return authenticatedUser;
-    },
-    [],
-  );
+  const signIn = useCallback(async (email: string, password: string): Promise<User> => {
+    const authenticatedUser = await loginRequest(email, password);
+    setUser(authenticatedUser);
+    setStatus("authenticated");
+    return authenticatedUser;
+  }, []);
 
   const signOut = useCallback(() => {
     logoutRequest();

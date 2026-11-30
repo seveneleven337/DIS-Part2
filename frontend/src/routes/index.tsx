@@ -131,11 +131,7 @@ function Login() {
               </div>
             )}
 
-            <Btn
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full py-2.5"
-            >
+            <Btn type="submit" disabled={isSubmitting} className="w-full py-2.5">
               {isSubmitting ? "Signing in…" : "Sign in"}
             </Btn>
           </form>

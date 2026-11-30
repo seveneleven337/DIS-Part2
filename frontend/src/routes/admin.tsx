@@ -1,101 +1,352 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Users, Building2, Library, Activity, UserPlus, Pencil, Ban, ShieldCheck, Plus, Check, X } from "lucide-react";
-import { AppShell, Card, CardHeader, Badge, Btn, Stat, Table, td } from "@/components/ui-kit";
-import { catalog } from "@/lib/library-data";
+import { useEffect, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Activity,
+  Building2,
+  Library,
+  Users,
+  UserPlus,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+} from "lucide-react";
+
+import { ApiError } from "@/lib/api/client";
+import { getAdminAudit, type AuditEntry, type AuditPage } from "@/lib/api/admin";
+import { AppShell, Card, CardHeader, Badge, Btn } from "@/components/ui-kit";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "System Administration — Aalto Commons" },
-      { name: "description", content: "Manage users, roles, campuses, and the global book catalog." },
+      {
+        name: "description",
+        content: "Manage users, roles, campuses, and system activity.",
+      },
       { property: "og:title", content: "System Administration — Aalto Commons" },
-      { property: "og:description", content: "Central user, role and catalog management." },
+      {
+        property: "og:description",
+        content: "Central administration and system activity.",
+      },
     ],
   }),
   component: Admin,
 });
 
-const users = [
-  { name: "Emma Virtanen", email: "emma.virtanen@uni.fi", role: "Student", campus: "North Campus", status: "Active" },
-  { name: "Aino Mäkinen", email: "aino.makinen@uni.fi", role: "Librarian", campus: "Tech Campus", status: "Active" },
-  { name: "Juha Korhonen", email: "juha.korhonen@uni.fi", role: "Student", campus: "Tech Campus", status: "Active" },
-  { name: "Liisa Nieminen", email: "liisa.nieminen@uni.fi", role: "Librarian", campus: "Medical Campus", status: "Active" },
-  { name: "Mikko Laine", email: "mikko.laine@uni.fi", role: "Student", campus: "Central Campus", status: "Suspended" },
-  { name: "Ville Heikkinen", email: "ville.heikkinen@uni.fi", role: "Administrator", campus: "Central Campus", status: "Deactivated" },
-];
-const requests = [
-  { title: "Deep Learning", author: "Goodfellow, Bengio, Courville", isbn: "978-0262035613", from: "Tech Campus", by: "A. Mäkinen" },
-  { title: "Robbins Basic Pathology", author: "Kumar, Abbas, Aster", isbn: "978-0323790185", from: "Medical Campus", by: "L. Nieminen" },
-  { title: "Thinking, Fast and Slow", author: "Daniel Kahneman", isbn: "978-0374533557", from: "Central Campus", by: "P. Salo" },
-];
+function formatDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function formatDetails(details: Record<string, unknown> | null): string {
+  if (!details || Object.keys(details).length === 0) {
+    return "No additional details";
+  }
+
+  return Object.entries(details)
+    .map(([key, value]) => {
+      const formattedValue =
+        typeof value === "string" ? value : JSON.stringify(value);
+      return `${key}: ${formattedValue}`;
+    })
+    .join(" · ");
+}
+
+function AuditEvent({ entry }: { entry: AuditEntry }) {
+  return (
+    <div className="flex flex-col gap-2 border-b py-4 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium">{entry.action.replaceAll("_", " ")}</div>
+        <Badge tone="info">{formatDate(entry.at)}</Badge>
+      </div>
+
+      <div className="grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+        <div className="break-all">
+          <span className="font-medium">Actor: </span>
+          {entry.actor_id}
+        </div>
+        <div className="break-all">
+          <span className="font-medium">Target user: </span>
+          {entry.target_user_id ?? "Not specified"}
+        </div>
+      </div>
+
+      <p className="break-words text-sm text-muted-foreground">
+        {formatDetails(entry.details)}
+      </p>
+    </div>
+  );
+}
 
 function Admin() {
+  const [audit, setAudit] = useState<AuditPage | null>(null);
+  const [page, setPage] = useState(1);
+  const [userIdFilter, setUserIdFilter] = useState("");
+  const [submittedUserId, setSubmittedUserId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadAudit(
+    requestedPage: number,
+    requestedUserId: string,
+  ) {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await getAdminAudit({
+        page: requestedPage,
+        page_size: 10,
+        user_id: requestedUserId || undefined,
+      });
+
+      setAudit(result);
+      setPage(requestedPage);
+    } catch (requestError) {
+      setError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : "Could not load system activity.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadAudit(1, "");
+  }, []);
+
+  function handleFilter(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const normalizedId = userIdFilter.trim();
+    setSubmittedUserId(normalizedId);
+    void loadAudit(1, normalizedId);
+  }
+
+  function clearFilter() {
+    setUserIdFilter("");
+    setSubmittedUserId("");
+    void loadAudit(1, "");
+  }
+
   return (
-    <AppShell role="admin" user={{ name: "Sanna Lehtonen", role: "System Administrator" }} campus="All campuses" campusLabel="Scope"
-      title="System overview" subtitle="Users, roles, and the bibliographic catalog are managed centrally for all campuses."
-      actions={<Btn><UserPlus className="h-4 w-4" />Create user</Btn>}>
+    <AppShell
+      role="admin"
+      title="System overview"
+      subtitle="Central administration for the distributed library system."
+      actions={
+        <Link to="/admin/users">
+          <Btn>
+            <UserPlus className="h-4 w-4" />
+            Create user
+          </Btn>
+        </Link>
+      }
+    >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Total users" value="28,416" hint="26,903 students · 412 staff" icon={Users} />
-        <Stat label="Registered campuses" value="4" hint="All nodes online" icon={Building2} />
-        <Stat label="Catalog entries" value="186,240" hint="Bibliographic records" icon={Library} />
-        <Stat label="System status" value="Operational" hint="Last sync 42s ago" icon={Activity} tone="success" />
+        <Card className="p-5">
+          <div className="flex items-center gap-3">
+            <Users className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <div className="text-sm font-medium">User management</div>
+              <div className="text-xs text-muted-foreground">
+                <Link to="/admin/users" className="underline underline-offset-4">
+                  Create accounts
+                </Link>
+                {" · Listing unavailable"}
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center gap-3">
+            <Building2 className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <div className="text-sm font-medium">Campus management</div>
+              <div className="text-xs text-muted-foreground">
+                Campus listing unavailable
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center gap-3">
+            <Library className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <div className="text-sm font-medium">Global catalog</div>
+              <div className="text-xs text-muted-foreground">
+                Catalogue API available separately
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center gap-3">
+            <Activity className="h-5 w-5 text-muted-foreground" />
+            <div>
+              <div className="text-sm font-medium">System activity</div>
+              <div className="text-xs text-muted-foreground">
+                {audit ? `${audit.total} audit events` : "Audit log"}
+              </div>
+            </div>
+          </div>
+        </Card>
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="User management" desc="Accounts and roles are global; home campus determines default library."
-          right={<Btn variant="outline"><ShieldCheck className="h-4 w-4" />Assign roles</Btn>} />
-        <Table head={["Name", "Email", "Role", "Home campus", "Status", "Actions"]}>
-          {users.map((u) => (
-            <tr key={u.email} className="hover:bg-muted/40">
-              <td className={`${td} font-medium`}>{u.name}</td>
-              <td className={`${td} text-muted-foreground`}>{u.email}</td>
-              <td className={td}><Badge tone={u.role === "Administrator" ? "info" : u.role === "Librarian" ? "warning" : "muted"}>{u.role}</Badge></td>
-              <td className={td}>{u.campus}</td>
-              <td className={td}><Badge tone={u.status === "Active" ? "success" : u.status === "Suspended" ? "warning" : "danger"}>{u.status}</Badge></td>
-              <td className={td}>
-                <div className="flex gap-1">
-                  <Btn variant="ghost" className="px-2 py-1" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></Btn>
-                  <Btn variant="ghost" className="px-2 py-1" aria-label="Roles"><ShieldCheck className="h-3.5 w-3.5" /></Btn>
-                  <Btn variant="ghost" className="px-2 py-1 text-destructive" aria-label="Deactivate"><Ban className="h-3.5 w-3.5" /></Btn>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </Table>
+        <CardHeader
+          title="System activity"
+          desc="Administrative actions recorded by the backend."
+          right={
+            <Btn
+              type="button"
+              variant="outline"
+              disabled={loading}
+              onClick={() => void loadAudit(page, submittedUserId)}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Refresh
+            </Btn>
+          }
+        />
+
+        <div className="border-b p-5">
+          <form
+            onSubmit={handleFilter}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <input
+              value={userIdFilter}
+              onChange={(event) => setUserIdFilter(event.target.value)}
+              placeholder="Filter by target user ID"
+              aria-label="Filter audit events by target user ID"
+              className="min-w-0 flex-1 rounded-md border bg-card px-3 py-2 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+            />
+            <Btn type="submit" disabled={loading}>
+              Filter
+            </Btn>
+            {submittedUserId && (
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={clearFilter}
+              >
+                Clear
+              </Btn>
+            )}
+          </form>
+        </div>
+
+        <div className="px-5">
+          {loading && (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              Loading audit events…
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="py-8 text-center">
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+              <Btn
+                type="button"
+                variant="outline"
+                className="mt-3"
+                onClick={() => void loadAudit(page, submittedUserId)}
+              >
+                Try again
+              </Btn>
+            </div>
+          )}
+
+          {!loading && !error && audit?.items.length === 0 && (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              No audit events found.
+            </div>
+          )}
+
+          {!loading &&
+            !error &&
+            audit?.items.map((entry) => (
+              <AuditEvent key={entry.id} entry={entry} />
+            ))}
+        </div>
+
+        {audit && !loading && !error && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t p-5">
+            <span className="text-sm text-muted-foreground">
+              {audit.total} events · Page {audit.page} of {Math.max(audit.pages, 1)}
+            </span>
+
+            <div className="flex gap-2">
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={page <= 1 || loading}
+                onClick={() => void loadAudit(page - 1, submittedUserId)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Btn>
+              <Btn
+                type="button"
+                variant="outline"
+                disabled={page >= audit.pages || loading}
+                onClick={() => void loadAudit(page + 1, submittedUserId)}
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Btn>
+            </div>
+          </div>
+        )}
       </Card>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-5">
-        <Card className="xl:col-span-3">
-          <CardHeader title="Global book catalog" desc="Bibliographic records only — physical copies are managed by each campus."
-            right={<Btn variant="outline"><Plus className="h-4 w-4" />New record</Btn>} />
-          <Table head={["Title", "ISBN", "Genre", ""]}>
-            {catalog.slice(0, 5).map((b) => (
-              <tr key={b.isbn} className="hover:bg-muted/40">
-                <td className={td}><div className="font-medium">{b.title}</div><div className="text-xs text-muted-foreground">{b.author}</div></td>
-                <td className={`${td} font-mono text-xs`}>{b.isbn}</td>
-                <td className={td}>{b.genre}</td>
-                <td className={`${td} text-right`}><Btn variant="ghost" className="px-2 py-1"><Pencil className="h-3.5 w-3.5" />Update</Btn></td>
-              </tr>
-            ))}
-          </Table>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader
+            title="User management"
+            desc="Create accounts and assign roles across the library network."
+            right={<Badge tone="muted">Partial API support</Badge>}
+          />
+          <div className="p-6 text-sm text-muted-foreground">
+            <p>
+              User creation and updates are supported. The backend does not
+              currently expose an endpoint to retrieve the complete user list.
+            </p>
+            <Link
+              to="/admin/users"
+              className="mt-3 inline-block font-medium text-foreground underline underline-offset-4"
+            >
+              Open user management
+            </Link>
+          </div>
         </Card>
-        <Card className="xl:col-span-2">
-          <CardHeader title="Catalog addition requests" desc="Campuses requesting new bibliographic records." right={<Badge tone="warning">{requests.length} pending</Badge>} />
-          <ul className="divide-y">
-            {requests.map((r) => (
-              <li key={r.isbn} className="px-5 py-4">
-                <div className="text-sm font-medium">{r.title}</div>
-                <div className="text-xs text-muted-foreground">{r.author} · <span className="font-mono">{r.isbn}</span></div>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs">From <span className="font-medium">{r.from}</span> · {r.by}</span>
-                  <div className="flex gap-1">
-                    <Btn variant="outline" className="px-2 py-1 text-xs"><X className="h-3.5 w-3.5" />Reject</Btn>
-                    <Btn className="px-2 py-1 text-xs"><Check className="h-3.5 w-3.5" />Approve</Btn>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+
+        <Card>
+          <CardHeader
+            title="Campus management"
+            desc="Manage the three library campuses."
+            right={<Badge tone="muted">Not connected</Badge>}
+          />
+          <div className="p-6 text-sm text-muted-foreground">
+            Campus listing and management endpoints are not currently available
+            to the frontend.
+          </div>
         </Card>
       </div>
     </AppShell>

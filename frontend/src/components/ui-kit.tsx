@@ -2,8 +2,23 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 import {
-  BookOpen, LayoutDashboard, Search, BookMarked, User, Boxes, ArrowLeftRight, Undo2,
-  Inbox, Users, ShieldCheck, Building2, Library, Globe2, LogOut, MapPin, Bell,
+  BookOpen,
+  LayoutDashboard,
+  Search,
+  BookMarked,
+  User,
+  Boxes,
+  ArrowLeftRight,
+  Undo2,
+  Inbox,
+  Users,
+  ShieldCheck,
+  Building2,
+  Library,
+  Globe2,
+  LogOut,
+  MapPin,
+  Bell,
 } from "lucide-react";
 
 import { useAuth, getRoleHomePath } from "@/lib/auth/auth-context";
@@ -16,10 +31,14 @@ export function Logo({ light = false }: { light?: boolean }) {
         <BookOpen className="h-5 w-5" />
       </div>
       <div className="leading-tight">
-        <div className={`font-display text-base font-semibold ${light ? "text-sidebar-foreground" : "text-foreground"}`}>
+        <div
+          className={`font-display text-base font-semibold ${light ? "text-sidebar-foreground" : "text-foreground"}`}
+        >
           Aalto Commons
         </div>
-        <div className={`text-[11px] uppercase tracking-wider ${light ? "text-sidebar-muted" : "text-muted-foreground"}`}>
+        <div
+          className={`text-[11px] uppercase tracking-wider ${light ? "text-sidebar-muted" : "text-muted-foreground"}`}
+        >
           University Library Network
         </div>
       </div>
@@ -97,11 +116,7 @@ export function AppShell({
     }
   }, [status, user, role, navigate]);
 
-  if (
-    status !== "authenticated" ||
-    !user ||
-    (role !== undefined && user.role !== role)
-  ) {
+  if (status !== "authenticated" || !user || (role !== undefined && user.role !== role)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-sm text-muted-foreground">Loading your workspace…</p>
@@ -118,8 +133,7 @@ export function AppShell({
       : user.campus_id
         ? campusLabels[user.campus_id]
         : undefined;
-  const currentCampusLabel =
-    user.role === "admin" ? "Scope" : campusLabel;
+  const currentCampusLabel = user.role === "admin" ? "Scope" : campusLabel;
 
   function handleSignOut() {
     signOut();
@@ -165,9 +179,7 @@ export function AppShell({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm text-sidebar-foreground">
-                {displayName}
-              </div>
+              <div className="truncate text-sm text-sidebar-foreground">{displayName}</div>
               <div className="text-xs text-sidebar-muted">{displayRole}</div>
             </div>
 
@@ -186,9 +198,7 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b bg-card px-8">
-          <div className="text-sm text-muted-foreground">
-            {displayRole} workspace
-          </div>
+          <div className="text-sm text-muted-foreground">{displayRole} workspace</div>
 
           <div className="flex items-center gap-4">
             {currentCampus && (
@@ -214,9 +224,7 @@ export function AppShell({
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="font-display text-2xl font-semibold">{title}</h1>
-              {subtitle && (
-                <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-              )}
+              {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
             </div>
 
             {actions && <div className="flex gap-2">{actions}</div>}
@@ -229,18 +237,8 @@ export function AppShell({
   );
 }
 
-export function Card({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`rounded-lg border bg-card ${className}`}>
-      {children}
-    </section>
-  );
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-lg border bg-card ${className}`}>{children}</section>;
 }
 
 export function CardHeader({
@@ -313,7 +311,9 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badgeTones[tone]}`}
+    >
       {children}
     </span>
   );
@@ -343,13 +343,7 @@ export function Btn({
   );
 }
 
-export function Table({
-  head,
-  children,
-}: {
-  head: string[];
-  children: ReactNode;
-}) {
+export function Table({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
