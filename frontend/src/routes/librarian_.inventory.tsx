@@ -14,15 +14,8 @@ import {
 } from "@/components/ui-kit";
 import { useAuth } from "@/lib/auth/auth-context";
 import type { CampusId } from "@/lib/api/auth";
-import {
-  createCopy,
-  listCopies,
-  updateCopy,
-} from "@/lib/api/campus";
-import type {
-  CopyStatus,
-  PhysicalCopy,
-} from "@/lib/api/campus";
+import { createCopy, listCopies, updateCopy } from "@/lib/api/campus";
+import type { CopyStatus, PhysicalCopy } from "@/lib/api/campus";
 import { getBook, searchBooks } from "@/lib/api/catalogue";
 import type { Book } from "@/lib/api/catalogue";
 
@@ -54,10 +47,7 @@ const editableStatuses: CopyStatus[] = [
   "WITHDRAWN",
 ];
 
-const statusTone: Record<
-  CopyStatus,
-  "success" | "warning" | "danger" | "info" | "muted"
-> = {
+const statusTone: Record<CopyStatus, "success" | "warning" | "danger" | "info" | "muted"> = {
   AVAILABLE: "success",
   LOANED: "info",
   IN_TRANSIT: "warning",
@@ -116,9 +106,7 @@ function Page() {
       setCopies(response.items);
       setTotal(response.total);
 
-      const bookIds = [
-        ...new Set(response.items.map((copy) => copy.catalogue_book_id)),
-      ];
+      const bookIds = [...new Set(response.items.map((copy) => copy.catalogue_book_id))];
 
       const bookResults = await Promise.all(
         bookIds.map(async (bookId) => {
@@ -140,11 +128,7 @@ function Page() {
 
       setBooks((previous) => ({ ...previous, ...bookMap }));
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Could not load campus inventory.",
-      );
+      setError(loadError instanceof Error ? loadError.message : "Could not load campus inventory.");
     } finally {
       setLoading(false);
     }
@@ -196,9 +180,7 @@ function Page() {
       setSelectedBookId("");
     } catch (searchError) {
       setFormError(
-        searchError instanceof Error
-          ? searchError.message
-          : "Could not search the catalogue.",
+        searchError instanceof Error ? searchError.message : "Could not search the catalogue.",
       );
     } finally {
       setSearchingBooks(false);
@@ -221,9 +203,7 @@ function Page() {
       await createCopy(campusId, {
         catalogue_book_id: selectedBookId,
         ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
-        ...(shelfLocation.trim()
-          ? { shelf_location: shelfLocation.trim() }
-          : {}),
+        ...(shelfLocation.trim() ? { shelf_location: shelfLocation.trim() } : {}),
         ...(acquiredAt ? { acquired_at: acquiredAt } : {}),
       });
 
@@ -242,19 +222,14 @@ function Page() {
       }
     } catch (createError) {
       setFormError(
-        createError instanceof Error
-          ? createError.message
-          : "Could not register the copy.",
+        createError instanceof Error ? createError.message : "Could not register the copy.",
       );
     } finally {
       setCreating(false);
     }
   }
 
-  async function handleStatusChange(
-    copy: PhysicalCopy,
-    status: CopyStatus,
-  ) {
+  async function handleStatusChange(copy: PhysicalCopy, status: CopyStatus) {
     if (!campusId || status === copy.status) {
       return;
     }
@@ -267,18 +242,12 @@ function Page() {
       const updatedCopy = await updateCopy(campusId, copy.id, { status });
 
       setCopies((current) =>
-        current.map((item) =>
-          item.id === updatedCopy.id ? updatedCopy : item,
-        ),
+        current.map((item) => (item.id === updatedCopy.id ? updatedCopy : item)),
       );
 
       setSuccessMessage(`Copy ${copy.barcode} was updated.`);
     } catch (updateError) {
-      setError(
-        updateError instanceof Error
-          ? updateError.message
-          : "Could not update the copy.",
-      );
+      setError(updateError instanceof Error ? updateError.message : "Could not update the copy.");
     } finally {
       setSavingCopyId(null);
     }
@@ -319,9 +288,7 @@ function Page() {
 
           <form onSubmit={handleCreateCopy} className="space-y-4 p-5">
             <div>
-              <label className="mb-1.5 block text-sm font-medium">
-                Find a catalogue book
-              </label>
+              <label className="mb-1.5 block text-sm font-medium">Find a catalogue book</label>
 
               <div className="flex flex-wrap gap-2">
                 <div className="min-w-0 flex-1">
@@ -353,9 +320,7 @@ function Page() {
                         selectedBookId === book.id ? "bg-info-soft" : ""
                       }`}
                     >
-                      <span className="block text-sm font-medium">
-                        {book.title}
-                      </span>
+                      <span className="block text-sm font-medium">{book.title}</span>
                       <span className="text-xs text-muted-foreground">
                         {book.authors.join(", ") || "Unknown author"}
                         {book.isbn ? ` · ISBN ${book.isbn}` : ""}
@@ -368,17 +333,13 @@ function Page() {
 
             {selectedBookId && (
               <p className="text-sm text-success">
-                Selected:{" "}
-                {bookResults.find((book) => book.id === selectedBookId)?.title}
+                Selected: {bookResults.find((book) => book.id === selectedBookId)?.title}
               </p>
             )}
 
             <div className="grid gap-4 md:grid-cols-2">
               <div>
-                <label
-                  htmlFor="copy-barcode"
-                  className="mb-1.5 block text-sm font-medium"
-                >
+                <label htmlFor="copy-barcode" className="mb-1.5 block text-sm font-medium">
                   Barcode (optional)
                 </label>
                 <input
@@ -391,10 +352,7 @@ function Page() {
               </div>
 
               <div>
-                <label
-                  htmlFor="copy-shelf"
-                  className="mb-1.5 block text-sm font-medium"
-                >
+                <label htmlFor="copy-shelf" className="mb-1.5 block text-sm font-medium">
                   Shelf location
                 </label>
                 <input
@@ -407,10 +365,7 @@ function Page() {
               </div>
 
               <div>
-                <label
-                  htmlFor="copy-acquired"
-                  className="mb-1.5 block text-sm font-medium"
-                >
+                <label htmlFor="copy-acquired" className="mb-1.5 block text-sm font-medium">
                   Acquired date
                 </label>
                 <input
@@ -423,16 +378,10 @@ function Page() {
               </div>
             </div>
 
-            {formError && (
-              <p className="text-sm text-destructive">{formError}</p>
-            )}
+            {formError && <p className="text-sm text-destructive">{formError}</p>}
 
             <div className="flex flex-wrap justify-end gap-2">
-              <Btn
-                type="button"
-                variant="outline"
-                onClick={() => setShowCreateForm(false)}
-              >
+              <Btn type="button" variant="outline" onClick={() => setShowCreateForm(false)}>
                 Cancel
               </Btn>
               <Btn type="submit" disabled={creating || !selectedBookId}>
@@ -465,21 +414,9 @@ function Page() {
           <Badge tone="muted">{filteredCopies.length} shown</Badge>
         </div>
 
-        {error && (
-          <p className="border-b px-5 py-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="border-b px-5 py-3 text-sm text-destructive">{error}</p>}
 
-        <Table
-          head={[
-            "Title",
-            "Barcode",
-            "Shelf location",
-            "Status",
-            "Update status",
-          ]}
-        >
+        <Table head={["Title", "Barcode", "Shelf location", "Status", "Update status"]}>
           {loading ? (
             <tr>
               <td className={td} colSpan={5}>
@@ -494,9 +431,7 @@ function Page() {
                 <div className="flex flex-col items-center gap-2 py-8 text-center">
                   <BookCopy className="h-7 w-7 text-muted-foreground" />
                   <span className="font-medium">
-                    {search
-                      ? "No matching copies"
-                      : "No inventory data available"}
+                    {search ? "No matching copies" : "No inventory data available"}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {search
@@ -514,29 +449,21 @@ function Page() {
               return (
                 <tr key={copy.id}>
                   <td className={td}>
-                    <div className="font-medium">
-                      {book?.title ?? "Book details unavailable"}
-                    </div>
+                    <div className="font-medium">{book?.title ?? "Book details unavailable"}</div>
                     <div className="text-xs text-muted-foreground">
                       {book?.authors.join(", ") || copy.catalogue_book_id}
                     </div>
                     {book?.isbn && (
-                      <div className="text-xs text-muted-foreground">
-                        ISBN {book.isbn}
-                      </div>
+                      <div className="text-xs text-muted-foreground">ISBN {book.isbn}</div>
                     )}
                   </td>
 
-                  <td className={`${td} font-mono text-xs`}>
-                    {copy.barcode}
-                  </td>
+                  <td className={`${td} font-mono text-xs`}>{copy.barcode}</td>
 
                   <td className={td}>{copy.shelf_location || "—"}</td>
 
                   <td className={td}>
-                    <Badge tone={statusTone[copy.status]}>
-                      {formatStatus(copy.status)}
-                    </Badge>
+                    <Badge tone={statusTone[copy.status]}>{formatStatus(copy.status)}</Badge>
                   </td>
 
                   <td className={td}>
@@ -546,10 +473,7 @@ function Page() {
                         value={copy.status}
                         disabled={savingCopyId === copy.id}
                         onChange={(event) =>
-                          void handleStatusChange(
-                            copy,
-                            event.target.value as CopyStatus,
-                          )
+                          void handleStatusChange(copy, event.target.value as CopyStatus)
                         }
                         className="max-w-40 rounded-md border bg-card px-2 py-1.5 text-xs disabled:opacity-50"
                       >
@@ -560,9 +484,7 @@ function Page() {
                         ))}
                       </select>
                     ) : (
-                      <span className="text-xs text-muted-foreground">
-                        Managed by workflow
-                      </span>
+                      <span className="text-xs text-muted-foreground">Managed by workflow</span>
                     )}
                   </td>
                 </tr>

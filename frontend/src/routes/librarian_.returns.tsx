@@ -2,22 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw, Undo2 } from "lucide-react";
 
-import {
-  listLoans,
-  returnCopy,
-  type Loan,
-} from "@/lib/api/campus";
+import { listLoans, returnCopy, type Loan } from "@/lib/api/campus";
 import { getBook } from "@/lib/api/catalogue";
 import { useAuth } from "@/lib/auth/auth-context";
 import type { CampusId } from "@/lib/api/auth";
-import {
-  AppShell,
-  Card,
-  CardHeader,
-  Badge,
-  Table,
-  td,
-} from "@/components/ui-kit";
+import { AppShell, Card, CardHeader, Badge, Table, td } from "@/components/ui-kit";
 
 export const Route = createFileRoute("/librarian_/returns")({
   head: () => ({
@@ -103,11 +92,7 @@ function Page() {
         if (active) setReturns(rows);
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load recent returns.",
-          );
+          setError(err instanceof Error ? err.message : "Could not load recent returns.");
         }
       } finally {
         if (active) setLoading(false);
@@ -151,9 +136,7 @@ function Page() {
       setBarcode("");
       setReloadKey((value) => value + 1);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not process the return.",
-      );
+      setError(err instanceof Error ? err.message : "Could not process the return.");
     } finally {
       setSubmitting(false);
     }
@@ -175,9 +158,7 @@ function Page() {
 
           <form onSubmit={handleSubmit} className="space-y-4 p-5 text-sm">
             <label className="block">
-              <span className="mb-1.5 block text-muted-foreground">
-                Copy barcode
-              </span>
+              <span className="mb-1.5 block text-muted-foreground">Copy barcode</span>
               <input
                 className="w-full rounded-md border bg-card px-3 py-2.5 text-sm outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/20"
                 placeholder="Scan or enter barcode"
@@ -188,8 +169,8 @@ function Page() {
             </label>
 
             <p className="text-xs text-muted-foreground">
-              The backend identifies the owning campus and updates the loan
-              and copy status. Physical condition is not recorded by this API.
+              The backend identifies the owning campus and updates the loan and copy status.
+              Physical condition is not recorded by this API.
             </p>
 
             <button
@@ -228,20 +209,9 @@ function Page() {
             </p>
           )}
 
-          {success && (
-            <p className="mx-5 mt-4 rounded-md bg-muted p-3 text-sm">
-              {success}
-            </p>
-          )}
+          {success && <p className="mx-5 mt-4 rounded-md bg-muted p-3 text-sm">{success}</p>}
 
-          <Table
-            head={[
-              "Student ID",
-              "Book and copy",
-              "Returned",
-              "Return campus",
-            ]}
-          >
+          <Table head={["Student ID", "Book and copy", "Returned", "Return campus"]}>
             {loading ? (
               <tr>
                 <td className={td} colSpan={4}>
@@ -268,14 +238,10 @@ function Page() {
                   </td>
                   <td className={td}>
                     <div className="font-medium">{loan.bookTitle}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {loan.barcode}
-                    </div>
+                    <div className="text-xs text-muted-foreground">{loan.barcode}</div>
                   </td>
                   <td className={td}>{formatDate(loan.returned_at)}</td>
-                  <td className={td}>
-                    {loan.returned_at_campus ?? "—"}
-                  </td>
+                  <td className={td}>{loan.returned_at_campus ?? "—"}</td>
                 </tr>
               ))
             )}

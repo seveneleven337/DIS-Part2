@@ -2,22 +2,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeftRight, RefreshCw } from "lucide-react";
 
-import {
-  borrowCopy,
-  listLoans,
-  type Loan,
-} from "@/lib/api/campus";
+import { borrowCopy, listLoans, type Loan } from "@/lib/api/campus";
 import { getBook } from "@/lib/api/catalogue";
 import { useAuth } from "@/lib/auth/auth-context";
 import type { CampusId } from "@/lib/api/auth";
-import {
-  AppShell,
-  Card,
-  CardHeader,
-  Badge,
-  Table,
-  td,
-} from "@/components/ui-kit";
+import { AppShell, Card, CardHeader, Badge, Table, td } from "@/components/ui-kit";
 
 export const Route = createFileRoute("/librarian_/loans")({
   head: () => ({
@@ -106,11 +95,7 @@ function Page() {
         }
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load campus loans.",
-          );
+          setError(err instanceof Error ? err.message : "Could not load campus loans.");
         }
       } finally {
         if (active) setLoading(false);
@@ -147,9 +132,7 @@ function Page() {
       setBarcode("");
       setReloadKey((value) => value + 1);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not create the loan.",
-      );
+      setError(err instanceof Error ? err.message : "Could not create the loan.");
     } finally {
       setSubmitting(false);
     }
@@ -171,9 +154,7 @@ function Page() {
 
           <form onSubmit={handleSubmit} className="space-y-4 p-5 text-sm">
             <label className="block">
-              <span className="mb-1.5 block text-muted-foreground">
-                Student user ID
-              </span>
+              <span className="mb-1.5 block text-muted-foreground">Student user ID</span>
               <input
                 className="w-full rounded-md border bg-card px-3 py-2.5 text-sm outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/20"
                 placeholder="UUID of the student"
@@ -184,9 +165,7 @@ function Page() {
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-muted-foreground">
-                Copy barcode
-              </span>
+              <span className="mb-1.5 block text-muted-foreground">Copy barcode</span>
               <input
                 className="w-full rounded-md border bg-card px-3 py-2.5 text-sm outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/20"
                 placeholder="Scan or enter barcode"
@@ -197,8 +176,8 @@ function Page() {
             </label>
 
             <p className="text-xs text-muted-foreground">
-              The loan period and due date are calculated by the backend.
-              The borrower must exist and have an active account.
+              The loan period and due date are calculated by the backend. The borrower must exist
+              and have an active account.
             </p>
 
             <button
@@ -237,21 +216,9 @@ function Page() {
             </p>
           )}
 
-          {success && (
-            <p className="mx-5 mt-4 rounded-md bg-muted p-3 text-sm">
-              {success}
-            </p>
-          )}
+          {success && <p className="mx-5 mt-4 rounded-md bg-muted p-3 text-sm">{success}</p>}
 
-          <Table
-            head={[
-              "Student ID",
-              "Book and copy",
-              "Issued",
-              "Due",
-              "Status",
-            ]}
-          >
+          <Table head={["Student ID", "Book and copy", "Issued", "Due", "Status"]}>
             {loading ? (
               <tr>
                 <td className={td} colSpan={5}>
@@ -278,9 +245,7 @@ function Page() {
                   </td>
                   <td className={td}>
                     <div className="font-medium">{loan.bookTitle}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {loan.barcode}
-                    </div>
+                    <div className="text-xs text-muted-foreground">{loan.barcode}</div>
                   </td>
                   <td className={td}>{formatDate(loan.loaned_at)}</td>
                   <td className={td}>{formatDate(loan.due_at)}</td>

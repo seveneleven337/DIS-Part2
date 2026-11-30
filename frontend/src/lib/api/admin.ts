@@ -14,6 +14,23 @@ export interface AdminUserUpdateRequest {
   is_active?: boolean;
 }
 
+export interface AdminUserFilters {
+  q?: string;
+  role?: UserRole;
+  campus_id?: CampusId;
+  is_active?: boolean;
+  page?: number;
+  page_size?: number;
+}
+
+export interface AdminUserPage {
+  items: User[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
 export interface AuditEntry {
   id: string;
   actor_id: string;
@@ -31,13 +48,31 @@ export interface AuditPage {
   pages: number;
 }
 
-export async function createAdminUser(
-  payload: AdminUserCreateRequest,
-): Promise<User> {
+export async function createAdminUser(payload: AdminUserCreateRequest): Promise<User> {
   return apiRequest<User>("/api/admin/users", {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export async function listAdminUsers(params: AdminUserFilters = {}): Promise<AdminUserPage> {
+  const query = new URLSearchParams();
+
+  if (params.q?.trim()) query.set("q", params.q.trim());
+  if (params.role) query.set("role", params.role);
+  if (params.campus_id) query.set("campus_id", params.campus_id);
+  if (params.is_active !== undefined) {
+    query.set("is_active", String(params.is_active));
+  }
+
+  query.set("page", String(params.page ?? 1));
+  query.set("page_size", String(params.page_size ?? 10));
+
+  return apiRequest<AdminUserPage>(`/api/admin/users?${query.toString()}`);
+}
+
+export async function getAdminUser(userId: string): Promise<User> {
+  return apiRequest<User>(`/api/admin/users/${encodeURIComponent(userId)}`);
 }
 
 export async function updateAdminUser(
@@ -50,11 +85,13 @@ export async function updateAdminUser(
   });
 }
 
-export async function getAdminAudit(params: {
-  page?: number;
-  page_size?: number;
-  user_id?: string;
-} = {}): Promise<AuditPage> {
+export async function getAdminAudit(
+  params: {
+    page?: number;
+    page_size?: number;
+    user_id?: string;
+  } = {},
+): Promise<AuditPage> {
   const query = new URLSearchParams();
 
   query.set("page", String(params.page ?? 1));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 
 import { ApiError } from "@/lib/api/client";
@@ -36,9 +37,7 @@ export const Route = createFileRoute("/admin")({
 function formatDate(value: string): string {
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
+  if (Number.isNaN(date.getTime())) return value;
 
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -53,8 +52,7 @@ function formatDetails(details: Record<string, unknown> | null): string {
 
   return Object.entries(details)
     .map(([key, value]) => {
-      const formattedValue =
-        typeof value === "string" ? value : JSON.stringify(value);
+      const formattedValue = typeof value === "string" ? value : JSON.stringify(value);
       return `${key}: ${formattedValue}`;
     })
     .join(" · ");
@@ -79,9 +77,7 @@ function AuditEvent({ entry }: { entry: AuditEntry }) {
         </div>
       </div>
 
-      <p className="break-words text-sm text-muted-foreground">
-        {formatDetails(entry.details)}
-      </p>
+      <p className="break-words text-sm text-muted-foreground">{formatDetails(entry.details)}</p>
     </div>
   );
 }
@@ -94,10 +90,7 @@ function Admin() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadAudit(
-    requestedPage: number,
-    requestedUserId: string,
-  ) {
+  async function loadAudit(requestedPage: number, requestedUserId: string) {
     setLoading(true);
     setError(null);
 
@@ -112,9 +105,7 @@ function Admin() {
       setPage(requestedPage);
     } catch (requestError) {
       setError(
-        requestError instanceof ApiError
-          ? requestError.message
-          : "Could not load system activity.",
+        requestError instanceof ApiError ? requestError.message : "Could not load system activity.",
       );
     } finally {
       setLoading(false);
@@ -125,7 +116,7 @@ function Admin() {
     void loadAudit(1, "");
   }, []);
 
-  function handleFilter(event: React.FormEvent<HTMLFormElement>) {
+  function handleFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalizedId = userIdFilter.trim();
     setSubmittedUserId(normalizedId);
@@ -153,56 +144,57 @@ function Admin() {
       }
     >
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <Users className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <div className="text-sm font-medium">User management</div>
-              <div className="text-xs text-muted-foreground">
-                <Link to="/admin/users" className="underline underline-offset-4">
-                  Create accounts
-                </Link>
-                {" · Listing unavailable"}
+        <Link to="/admin/users">
+          <Card className="h-full p-5 transition-colors hover:bg-muted/30">
+            <div className="flex items-center gap-3">
+              <Users className="h-5 w-5 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-medium">User management</div>
+                <div className="text-xs text-muted-foreground">
+                  List, create, and update accounts
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </Link>
 
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <Building2 className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <div className="text-sm font-medium">Campus management</div>
-              <div className="text-xs text-muted-foreground">
-                Campus listing unavailable
+        <Link to="/admin/roles">
+          <Card className="h-full p-5 transition-colors hover:bg-muted/30">
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="h-5 w-5 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-medium">Roles & permissions</div>
+                <div className="text-xs text-muted-foreground">Review backend access rules</div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </Link>
 
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <Library className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <div className="text-sm font-medium">Global catalog</div>
-              <div className="text-xs text-muted-foreground">
-                Catalogue API available separately
+        <Link to="/admin/campuses">
+          <Card className="h-full p-5 transition-colors hover:bg-muted/30">
+            <div className="flex items-center gap-3">
+              <Building2 className="h-5 w-5 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-medium">Campus services</div>
+                <div className="text-xs text-muted-foreground">Check campus connectivity</div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </Link>
 
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <Activity className="h-5 w-5 text-muted-foreground" />
-            <div>
-              <div className="text-sm font-medium">System activity</div>
-              <div className="text-xs text-muted-foreground">
-                {audit ? `${audit.total} audit events` : "Audit log"}
+        <Link to="/availability">
+          <Card className="h-full p-5 transition-colors hover:bg-muted/30">
+            <div className="flex items-center gap-3">
+              <Library className="h-5 w-5 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-medium">Global book catalog</div>
+                <div className="text-xs text-muted-foreground">
+                  Search books and compare availability
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </Link>
       </div>
 
       <Card className="mt-6">
@@ -223,10 +215,7 @@ function Admin() {
         />
 
         <div className="border-b p-5">
-          <form
-            onSubmit={handleFilter}
-            className="flex flex-col gap-2 sm:flex-row"
-          >
+          <form onSubmit={handleFilter} className="flex flex-col gap-2 sm:flex-row">
             <input
               value={userIdFilter}
               onChange={(event) => setUserIdFilter(event.target.value)}
@@ -238,12 +227,7 @@ function Admin() {
               Filter
             </Btn>
             {submittedUserId && (
-              <Btn
-                type="button"
-                variant="outline"
-                disabled={loading}
-                onClick={clearFilter}
-              >
+              <Btn type="button" variant="outline" disabled={loading} onClick={clearFilter}>
                 Clear
               </Btn>
             )}
@@ -281,9 +265,7 @@ function Admin() {
 
           {!loading &&
             !error &&
-            audit?.items.map((entry) => (
-              <AuditEvent key={entry.id} entry={entry} />
-            ))}
+            audit?.items.map((entry) => <AuditEvent key={entry.id} entry={entry} />)}
         </div>
 
         {audit && !loading && !error && (
@@ -316,38 +298,9 @@ function Admin() {
         )}
       </Card>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="User management"
-            desc="Create accounts and assign roles across the library network."
-            right={<Badge tone="muted">Partial API support</Badge>}
-          />
-          <div className="p-6 text-sm text-muted-foreground">
-            <p>
-              User creation and updates are supported. The backend does not
-              currently expose an endpoint to retrieve the complete user list.
-            </p>
-            <Link
-              to="/admin/users"
-              className="mt-3 inline-block font-medium text-foreground underline underline-offset-4"
-            >
-              Open user management
-            </Link>
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Campus management"
-            desc="Manage the three library campuses."
-            right={<Badge tone="muted">Not connected</Badge>}
-          />
-          <div className="p-6 text-sm text-muted-foreground">
-            Campus listing and management endpoints are not currently available
-            to the frontend.
-          </div>
-        </Card>
+      <div className="mt-6 text-sm text-muted-foreground">
+        Use the administration sections above to manage accounts, review access permissions, check
+        campus services, and search the global catalogue.
       </div>
     </AppShell>
   );

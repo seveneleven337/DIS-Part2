@@ -13,6 +13,11 @@ export type CopyStatus =
 
 export type LoanStatus = "ACTIVE" | "RETURNED";
 
+export interface CampusInfo {
+  campus_id: string;
+  service: string;
+}
+
 export interface PhysicalCopy {
   id: string;
   catalogue_book_id: string;
@@ -123,6 +128,10 @@ function campusPath(campusId: CampusId): string {
   return `/api/campuses/${campusId.toLowerCase()}`;
 }
 
+export async function getCampusInfo(campusId: CampusId): Promise<CampusInfo> {
+  return apiRequest<CampusInfo>(`${campusPath(campusId)}/info`);
+}
+
 export async function listCopies(
   campusId: CampusId,
   params: CopyListParams = {},
@@ -136,9 +145,7 @@ export async function listCopies(
     query.set("status", params.status);
   }
 
-  return apiRequest<CopyListResponse>(
-    `${campusPath(campusId)}/copies?${query.toString()}`,
-  );
+  return apiRequest<CopyListResponse>(`${campusPath(campusId)}/copies?${query.toString()}`);
 }
 
 export async function createCopy(
@@ -156,18 +163,13 @@ export async function updateCopy(
   copyId: string,
   payload: UpdateCopyRequest,
 ): Promise<PhysicalCopy> {
-  return apiRequest<PhysicalCopy>(
-    `${campusPath(campusId)}/copies/${encodeURIComponent(copyId)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    },
-  );
+  return apiRequest<PhysicalCopy>(`${campusPath(campusId)}/copies/${encodeURIComponent(copyId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function getBookAvailability(
-  catalogueBookId: string,
-): Promise<AvailabilityResponse> {
+export async function getBookAvailability(catalogueBookId: string): Promise<AvailabilityResponse> {
   return apiRequest<AvailabilityResponse>(
     `/api/campuses/a/availability/${encodeURIComponent(catalogueBookId)}`,
   );
@@ -190,9 +192,7 @@ export async function listLoans(
     query.set("user_id", params.user_id);
   }
 
-  return apiRequest<LoanListResponse>(
-    `${campusPath(campusId)}/loans?${query.toString()}`,
-  );
+  return apiRequest<LoanListResponse>(`${campusPath(campusId)}/loans?${query.toString()}`);
 }
 
 export async function listMyLoans(
@@ -208,15 +208,10 @@ export async function listMyLoans(
     query.set("status", params.status);
   }
 
-  return apiRequest<LoanListResponse>(
-    `${campusPath(campusId)}/loans/me?${query.toString()}`,
-  );
+  return apiRequest<LoanListResponse>(`${campusPath(campusId)}/loans/me?${query.toString()}`);
 }
 
-export async function borrowCopy(
-  campusId: CampusId,
-  payload: BorrowRequest,
-): Promise<Loan> {
+export async function borrowCopy(campusId: CampusId, payload: BorrowRequest): Promise<Loan> {
   return apiRequest<Loan>(`${campusPath(campusId)}/loans`, {
     method: "POST",
     body: JSON.stringify(payload),

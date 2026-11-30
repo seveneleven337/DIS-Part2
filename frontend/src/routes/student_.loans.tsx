@@ -2,21 +2,11 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookMarked, History, RefreshCw } from "lucide-react";
 
-import {
-  listMyLoans,
-  type Loan,
-} from "@/lib/api/campus";
+import { listMyLoans, type Loan } from "@/lib/api/campus";
 import { getBook } from "@/lib/api/catalogue";
 import { useAuth } from "@/lib/auth/auth-context";
 import type { CampusId } from "@/lib/api/auth";
-import {
-  AppShell,
-  Card,
-  CardHeader,
-  Badge,
-  Table,
-  td,
-} from "@/components/ui-kit";
+import { AppShell, Card, CardHeader, Badge, Table, td } from "@/components/ui-kit";
 
 export const Route = createFileRoute("/student_/loans")({
   head: () => ({
@@ -92,8 +82,7 @@ function Page() {
           .flat()
           .sort(
             (first, second) =>
-              new Date(second.loaned_at).getTime() -
-              new Date(first.loaned_at).getTime(),
+              new Date(second.loaned_at).getTime() - new Date(first.loaned_at).getTime(),
           );
 
         const rows = await Promise.all(
@@ -117,11 +106,7 @@ function Page() {
         if (active) setLoans(rows);
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load your loans.",
-          );
+          setError(err instanceof Error ? err.message : "Could not load your loans.");
         }
       } finally {
         if (active) setLoading(false);
@@ -145,9 +130,7 @@ function Page() {
       subtitle="View your active loans and borrowing history across all campuses."
     >
       {error && (
-        <p className="mb-6 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </p>
+        <p className="mb-6 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
       )}
 
       <Card>
@@ -170,16 +153,7 @@ function Page() {
           }
         />
 
-        <Table
-          head={[
-            "Title",
-            "Copy",
-            "Campus",
-            "Issued",
-            "Due",
-            "Status",
-          ]}
-        >
+        <Table head={["Title", "Copy", "Campus", "Issued", "Due", "Status"]}>
           {loading ? (
             <tr>
               <td className={td} colSpan={6}>
@@ -224,15 +198,7 @@ function Page() {
           right={<Badge tone="muted">{returnedLoans.length} returned</Badge>}
         />
 
-        <Table
-          head={[
-            "Title",
-            "Copy",
-            "Issuing campus",
-            "Returned at",
-            "Return campus",
-          ]}
-        >
+        <Table head={["Title", "Copy", "Issuing campus", "Returned at", "Return campus"]}>
           {loading ? (
             <tr>
               <td className={td} colSpan={5}>

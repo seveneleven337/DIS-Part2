@@ -68,7 +68,7 @@ const navs: Record<UserRole, NavItem[]> = {
     { label: "Users", icon: Users, to: "/admin/users" },
     { label: "Roles & Permissions", icon: ShieldCheck, to: "/admin/roles" },
     { label: "Campuses", icon: Building2, to: "/admin/campuses" },
-    { label: "Global Book Catalog", icon: Library },
+    { label: "Global Book Catalog", icon: Library, to: "/availability" },
   ],
 };
 
