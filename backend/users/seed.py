@@ -2,7 +2,6 @@
 
 import os
 import sys
-from uuid import uuid5, NAMESPACE_URL
 
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
@@ -65,10 +64,7 @@ def seed_users(session: Session, password: str) -> int:
     for account in DEMO_ACCOUNTS:
         rows.append(
             {
-                "id": uuid5(
-                    NAMESPACE_URL,
-                    f"library-demo-user:{account['email']}",
-                ),
+                "id": mock_data.demo_account_id(account["email"]),
                 "email": account["email"],
                 "password_hash": None,
                 "role": account["role"],

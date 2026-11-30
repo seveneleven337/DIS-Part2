@@ -122,6 +122,16 @@ class UserResponse(BaseModel):
     created_at: datetime
 
 
+class UserPage(BaseModel):
+    """One page of users."""
+
+    items: list[UserResponse]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+
+
 class TokenResponse(BaseModel):
     """Answer to a login: the access token and the user."""
 

@@ -16,7 +16,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from library_backend.database import create_database_engine, create_session_factory
+from library_backend.database import check_schema, create_database_engine, create_session_factory
 
 from backend.campus.clients import PeerCampusClient, PeerUnavailableError
 from backend.campus.config import CampusSettings, get_campus_settings
@@ -216,6 +216,7 @@ def main() -> None:  # pragma: no cover - process entry point
 
     engine = create_database_engine(settings.database_url_value)
     CampusBase.metadata.create_all(bind=engine)
+    check_schema(engine, CampusBase.metadata)
     apply_row_level_security(engine)
     # The worker acts for no person, so it runs as "system" under RLS.
     session_factory = make_system_session_factory(create_session_factory(engine))

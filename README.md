@@ -718,19 +718,23 @@ make test-backend
 ## 14. Running the Prototype
 
 ```bash
-make up-build        # build and start everything (fresh volumes: docker compose down -v first)
-make seed            # load the mock data, asks for a password for the mock accounts
+docker compose down -v                 # only when the schema changed (no migrations)
+docker compose up -d --build           # users-api loads the users on startup
+docker compose exec catalogue-api python -m backend.catalogue.seed
+docker compose exec campus-a-api python -m backend.campus.seed
+docker compose exec campus-b-api python -m backend.campus.seed
+docker compose exec campus-c-api python -m backend.campus.seed
 ```
 
-The mock data (`backend/shared/library_backend/mock_data.py`) is generated from a fixed seed: 6,000 users (5 admins, 15 librarians per campus, the rest students, about 2% blocked), 20,000 books, 50,000 copies (A 25,000, B 15,000, C 10,000) and about 117,000 loans over two years, of which 6,000 are open and about 300 overdue. Each service loads only its own database. Demo logins, all with the password given to `make seed`:
+The mock data (`backend/shared/library_backend/mock_data.py`) is generated from a fixed seed: 6,000 users (5 admins, 15 librarians per campus, the rest students, about 2% blocked), 20,000 books, 50,000 copies (A 25,000, B 15,000, C 10,000) and about 117,000 loans over two years, of which 6,000 are open and about 300 overdue. Each service loads only its own database. Demo logins (password `testtesttest`):
 
 | Account | Role |
 |---|---|
-| `admin@unilib.test` | Admin |
-| `librarian.a@unilib.test`, `librarian.b@unilib.test`, `librarian.c@unilib.test` | Librarian at campus A, B, C |
-| `student1@unilib.test` | Student with open loans at all three campuses, one overdue |
+| `admin@library.com` | Admin |
+| `librarian.a@library.com`, `librarian.b@library.com`, `librarian.c@library.com` | Librarian at campus A, B, C |
+| `student@library.com` | Student with open loans at all three campuses (one overdue) and some loan history |
 
-The first admin on an empty database can also be made with `docker compose exec users-api python -m backend.users.create_admin <email>`. Admins create librarians with `POST /api/admin/users`, and every change to an account is written to the audit log (`GET /api/admin/audit`).
+Admins list and manage accounts with `GET/POST /api/admin/users` and `PATCH /api/admin/users/{id}`, and every change is written to the audit log (`GET /api/admin/audit`). Librarians find a borrower's id by email with `GET /api/auth/users/lookup?email=...`.
 
 ## 15. References and Third-Party Software
 

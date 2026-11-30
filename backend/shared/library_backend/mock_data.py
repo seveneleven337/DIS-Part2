@@ -49,6 +49,8 @@ NOW = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
 DEMO_ADMIN = "admin@unilib.test"
 DEMO_LIBRARIANS = {campus: f"librarian.{campus.lower()}@unilib.test" for campus in CAMPUSES}
 DEMO_STUDENT = "student1@unilib.test"
+# Fixed demo login (users/seed.py); gets the demo loans at every campus.
+DEMO_LOAN_STUDENT = "student@library.com"
 
 _NAMESPACE = uuid5(NAMESPACE_URL, "urn:unilib:mock-data")
 
@@ -158,6 +160,11 @@ def users() -> tuple[MockUser, ...]:
 def active_students() -> list[MockUser]:
     """Students who aren't blocked (the ones who get loans)."""
     return [u for u in users() if u.role == "student" and u.is_active]
+
+
+def demo_account_id(email: str) -> UUID:
+    """Id of a fixed demo account, same formula as users/seed.py."""
+    return uuid5(NAMESPACE_URL, f"library-demo-user:{email}")
 
 
 def demo_student() -> MockUser:
@@ -336,7 +343,7 @@ def campus_data(campus_id: str) -> CampusData:
 
     # The demo student has open loans at every campus, one of them overdue
     # at C, so "My loans" shows something from all three databases.
-    demo = demo_student().id
+    demo = demo_account_id(DEMO_LOAN_STUDENT)
     demo_count = {"A": 2, "B": 1, "C": 1}[campus_id]
 
     for k, i in enumerate(open_indexes[:demo_count]):
@@ -361,5 +368,12 @@ def campus_data(campus_id: str) -> CampusData:
             campus_id if rng.random() < 0.9 else rng.choice([c for c in CAMPUSES if c != campus_id])
         )
         loans.append(new_loan(copies[i], rng.choice(students), loaned_at, returned_at, returned_campus))
+
+    # A few returned loans for the demo student, for the history table.
+    first_history = len(open_indexes)
+    loans[first_history:first_history + 3] = [
+        MockLoan(**{**loan.__dict__, "user_id": demo})
+        for loan in loans[first_history:first_history + 3]
+    ]
 
     return CampusData(tuple(copies), tuple(loans))

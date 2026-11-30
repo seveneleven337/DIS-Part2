@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
 from library_backend.application import create_app
+from library_backend.database import check_schema
 from library_backend.users.models import Base
 from backend.users.routes import admin_router, router
 from backend.users.seed import DEMO_PASSWORD, seed_users
@@ -24,6 +25,7 @@ def create_users_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if application.state.engine is not None:
             Base.metadata.create_all(bind=application.state.engine)
+            check_schema(application.state.engine, Base.metadata)
 
             if os.getenv("SERVICE_NAME") == "users-api":
                 with Session(application.state.engine) as session:
