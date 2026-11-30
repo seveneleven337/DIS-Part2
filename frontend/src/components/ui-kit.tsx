@@ -18,7 +18,6 @@ import {
   Globe2,
   LogOut,
   MapPin,
-  Bell,
 } from "lucide-react";
 
 import { useAuth, getRoleHomePath } from "@/lib/auth/auth-context";
@@ -34,7 +33,7 @@ export function Logo({ light = false }: { light?: boolean }) {
         <div
           className={`font-display text-base font-semibold ${light ? "text-sidebar-foreground" : "text-foreground"}`}
         >
-          Aalto Commons
+          Library Project
         </div>
         <div
           className={`text-[11px] uppercase tracking-wider ${light ? "text-sidebar-muted" : "text-muted-foreground"}`}
@@ -208,15 +207,6 @@ export function AppShell({
                 <span className="font-medium text-primary">{currentCampus}</span>
               </div>
             )}
-
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="relative text-muted-foreground hover:text-foreground"
-            >
-              <Bell className="h-5 w-5" />
-              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-destructive" />
-            </button>
           </div>
         </header>
 
