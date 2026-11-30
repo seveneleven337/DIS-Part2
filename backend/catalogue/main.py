@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy import Engine, create_engine
 
 from library_backend.application import create_app
+from library_backend.database import check_schema
 from backend.catalogue.config import CatalogueSettings, get_catalogue_settings
 from backend.catalogue.models import CatalogueBase
 from backend.catalogue.read_replicas import ReadRouter
@@ -54,6 +55,7 @@ def create_catalogue_app(
             CatalogueBase.metadata.create_all(
                 bind=application.state.engine
             )
+            check_schema(application.state.engine, CatalogueBase.metadata)
 
         async with original_lifespan(application):
             yield

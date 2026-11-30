@@ -4,7 +4,7 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 
 from library_backend.application import create_app
-from library_backend.database import get_db_session
+from library_backend.database import check_schema, get_db_session
 
 from backend.campus.config import (
     CampusSettings,
@@ -52,6 +52,7 @@ def create_campus_app(
             CampusBase.metadata.create_all(
                 bind=application.state.engine
             )
+            check_schema(application.state.engine, CampusBase.metadata)
             apply_row_level_security(application.state.engine)
 
         async with original_lifespan(application):
