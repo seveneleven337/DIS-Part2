@@ -13,7 +13,7 @@ from backend.campus.models import CampusBase, Loan, PhysicalCopy, RemoteAvailabi
 from backend.campus.seed import SeedConflictError, seed_campus
 from backend.catalogue.models import Book, CatalogueBase
 from backend.catalogue.seed import seed_books
-from backend.users.seed import seed_users
+from backend.users.seed import DEMO_ACCOUNTS, seed_users
 
 
 @pytest.fixture
@@ -72,6 +72,8 @@ def test_plan_is_the_same_every_time(small_plan):
 
 def test_plan_is_internally_consistent(small_plan):
     users = {user.id: user for user in mock_data.users()}
+    demo_id = mock_data.demo_account_id(mock_data.DEMO_LOAN_STUDENT)
+    users[demo_id] = mock_data.MockUser(demo_id, mock_data.DEMO_LOAN_STUDENT, "student", "A", True)
     book_ids = {book.id for book in mock_data.books()}
 
     assert len({user.email for user in users.values()}) == len(users)
@@ -106,13 +108,20 @@ def test_isbns_have_valid_check_digits():
 
 
 def test_demo_student_has_open_loans_at_every_campus():
-    demo = mock_data.demo_student().id
+    demo = mock_data.demo_account_id(mock_data.DEMO_LOAN_STUDENT)
 
     for campus in mock_data.CAMPUSES:
         assert any(
             loan.user_id == demo and loan.returned_at is None
             for loan in mock_data.campus_data(campus).loans
         )
+
+    for campus in mock_data.CAMPUSES:
+        history = [
+            loan for loan in mock_data.campus_data(campus).loans
+            if loan.user_id == demo and loan.returned_at is not None
+        ]
+        assert len(history) == 3
 
     overdue_at_c = [
         loan for loan in mock_data.campus_data("C").loans
@@ -122,11 +131,17 @@ def test_demo_student_has_open_loans_at_every_campus():
 
 
 def test_seed_users_inserts_once(small_plan):
+    expected = 300 + len(DEMO_ACCOUNTS)
+
     with sqlite_session(UsersBase) as session:
-        assert seed_users(session, "fake-seed-password") == 300
+        assert seed_users(session, "fake-seed-password") == expected
         assert seed_users(session, "fake-seed-password") == 0
-        assert session.scalar(select(func.count()).select_from(User)) == 300
+        assert session.scalar(select(func.count()).select_from(User)) == expected
         assert session.scalar(select(User.role).where(User.email == mock_data.DEMO_ADMIN)) == "admin"
+
+        for account in DEMO_ACCOUNTS:
+            user = session.scalar(select(User).where(User.email == account["email"]))
+            assert (user.role, user.campus_id) == (account["role"], account["campus_id"])
 
 
 def test_seed_books_inserts_once(small_plan):
